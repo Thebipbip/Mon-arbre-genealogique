@@ -15,8 +15,8 @@ Installation depuis les sources : voir `INSTALLATION.txt` (scripts `installer.ba
 
 ## Publier une nouvelle version
 
-1. Mettre à jour `VERSION` dans `app/version.py` et ajouter une section dans `NOUVEAUTES.md`.
-2. `git tag vX.Y.Z && git push origin vX.Y.Z`
+1. Ajouter une section `## X.Y.Z` dans `NOUVEAUTES.md`.
+2. Changer `VERSION` dans `app/version.py` et pousser sur `main`.
 3. GitHub construit les versions Windows et macOS et crée la release ; les applications installées
    la proposent au démarrage suivant.
 
