@@ -1,10 +1,10 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Arbre genealogique - installation
+title Mon arbre genealogique - installation
 echo.
 echo  ==============================================
-echo     Arbre genealogique - installation
+echo     Mon arbre genealogique - installation
 echo  ==============================================
 echo.
 
@@ -46,15 +46,12 @@ if errorlevel 1 goto fail
 
 rem ---------- 4. Executable ----------
 echo [4/4] Construction de l'executable (1 a 3 minutes)...
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed ^
-  --name ArbreGenealogique --add-data "ui;ui" ^
-  --collect-all duckdb --hidden-import clr ^
-  arbre_genealogique.py >build.log 2>&1
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean arbre.spec >build.log 2>&1
 if not exist "dist\ArbreGenealogique\ArbreGenealogique.exe" goto build_failed
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut($d+'\Arbre genealogique.lnk'); $s.TargetPath=(Resolve-Path 'dist\ArbreGenealogique\ArbreGenealogique.exe').Path; $s.WorkingDirectory=(Resolve-Path 'dist\ArbreGenealogique').Path; $s.Save()"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut($d+'\Mon arbre genealogique.lnk'); $s.TargetPath=(Resolve-Path 'dist\ArbreGenealogique\ArbreGenealogique.exe').Path; $s.WorkingDirectory=(Resolve-Path 'dist\ArbreGenealogique').Path; $s.Save()"
 echo.
-echo  Termine ! Un raccourci "Arbre genealogique" est sur ton bureau.
+echo  Termine ! Un raccourci "Mon arbre genealogique" est sur ton bureau.
 echo  Executable : dist\ArbreGenealogique\ArbreGenealogique.exe
 echo.
 choice /m "Lancer l'application maintenant"

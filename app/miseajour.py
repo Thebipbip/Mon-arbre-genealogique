@@ -221,7 +221,7 @@ set "CIBLE=%~1"
 set "NOUVELLE=%~2"
 set "ANCIENNE=%~3"
 set "LOG=%~4"
-echo Mise a jour de l'Arbre genealogique > "%LOG%"
+echo Mise a jour de Mon arbre genealogique > "%LOG%"
 :attente
 tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul
 if not errorlevel 1 (timeout /t 1 /nobreak >nul & goto attente)
@@ -247,7 +247,7 @@ CIBLE={cible}
 NOUVELLE={nouvelle}
 ANCIENNE={ancienne}
 LOG={log}
-echo "Mise à jour de l'Arbre généalogique" > "$LOG"
+echo "Mise à jour de Mon arbre généalogique" > "$LOG"
 while kill -0 {pid} 2>/dev/null; do sleep 1; done
 sleep 1
 rm -rf "$ANCIENNE"

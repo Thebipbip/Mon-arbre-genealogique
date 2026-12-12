@@ -6,7 +6,7 @@ name: Publier une version
 on:
   push:
     branches: [main]
-    paths: ["app/version.py", ".github/workflows/publier.yml"]
+    paths: ["app/version.py"]
   workflow_dispatch:
 
 permissions:
@@ -65,13 +65,13 @@ jobs:
       - name: Construire (Windows)
         if: runner.os == 'Windows'
         run: |
-          pyinstaller --noconfirm --clean --windowed --name ArbreGenealogique --add-data "ui;ui" --collect-all duckdb --hidden-import clr arbre_genealogique.py
+          pyinstaller --noconfirm --clean arbre.spec
           Compress-Archive -Path dist\ArbreGenealogique -DestinationPath ${{ matrix.asset }}
 
       - name: Construire (macOS)
         if: runner.os == 'macOS'
         run: |
-          pyinstaller --noconfirm --clean --windowed --name "Arbre genealogique" --add-data "ui:ui" --collect-all duckdb --osx-bundle-identifier fr.arbre-genealogique.app arbre_genealogique.py
+          pyinstaller --noconfirm --clean arbre.spec
           ditto -c -k --sequesterRsrc --keepParent "dist/Arbre genealogique.app" ${{ matrix.asset }}
 
       - uses: actions/upload-artifact@v4
@@ -101,4 +101,4 @@ jobs:
         run: |
           V="${{ needs.version.outputs.v }}"
           gh release create "v$V" paquets/*.zip paquets/SHA256SUMS.txt --target "$GITHUB_SHA" \
-            --title "Arbre généalogique $V" --notes-file notes.md
+            --title "Mon arbre généalogique $V" --notes-file notes.md

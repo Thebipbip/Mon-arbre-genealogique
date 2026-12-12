@@ -154,10 +154,10 @@ def export(arbre, submitter="Utilisateur", version="5.5.1", media_prefix="", pho
     date = f"{now.day} {MOIS[now.month - 1]} {now.year}"
     if v7:
         L = ["0 HEAD", "1 GEDC", "2 VERS 7.0", "1 SOUR ARBRE_GENEALOGIQUE", "2 VERS 3.0",
-             "2 NAME Arbre généalogique", f"1 DATE {date}", "1 LANG fr", "1 PLAC",
+             "2 NAME Mon arbre généalogique", f"1 DATE {date}", "1 LANG fr", "1 PLAC",
              "2 FORM Commune, Code INSEE, Département, Pays"]
     else:
-        L = ["0 HEAD", "1 SOUR ARBRE_GENEALOGIQUE", "2 NAME Arbre généalogique", "2 VERS 3.0",
+        L = ["0 HEAD", "1 SOUR ARBRE_GENEALOGIQUE", "2 NAME Mon arbre généalogique", "2 VERS 3.0",
              f"1 DATE {date}", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8",
              "1 LANG French", "1 PLAC", "2 FORM Commune, Code INSEE, Département, Pays",
              "1 SUBM @U1@", "0 @U1@ SUBM", f"1 NAME {submitter}"]

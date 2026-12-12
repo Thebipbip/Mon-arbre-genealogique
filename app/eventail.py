@@ -325,7 +325,7 @@ def page_html_eventail(arbre, pid, gens=5, fmt="A4", demi=True, for_pdf=False, c
             f"{n_connus} personne(s) connue(s) sur {2 ** gens - 1} · {legende}numéro Sosa en petit "
             f"dans chaque case</div>"
             f"<div style='display:flex;justify-content:center'>{svg}"
-            f"</div><div class='pied'><span>Arbre généalogique · imprimé le {today}</span>"
+            f"</div><div class='pied'><span>Mon arbre généalogique · imprimé le {today}</span>"
             f"<span>Données saisies et propositions INSEE acceptées</span></div></div>")
     css = CSS % {"fmt": fmt, "w": w, "h": h}
     doc = (f"<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'><title>{html.escape(title)}</title>"

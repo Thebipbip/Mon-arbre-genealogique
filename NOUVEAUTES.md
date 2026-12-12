@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 4.2.0
+- Nouveau nom : « Mon arbre généalogique », affiché dans la fenêtre, la barre des tâches (Windows) et le menu (Mac).
+- Vraie icône d'application (arbre d'ascendance vert et doré) pour Windows et macOS.
+
 ## 4.1.1
 - Windows : correction du démarrage quand le zip téléchargé a été extrait avec l'Explorateur (erreur « Python.Runtime.dll »). L'application retire elle-même le blocage « fichier venant d'Internet ».
 

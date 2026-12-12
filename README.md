@@ -1,4 +1,4 @@
-# Arbre généalogique
+# Mon arbre généalogique
 
 Logiciel de généalogie pour Windows et macOS : l'arbre se construit à la main, avec de nombreuses
 propositions tirées de l'open data (fichier des décès INSEE, noms et prénoms, catalogue des archives…).

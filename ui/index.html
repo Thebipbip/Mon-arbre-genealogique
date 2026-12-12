@@ -2,7 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Arbre généalogique</title>
+<title>Mon arbre généalogique</title>
+<link rel="icon" href="icone.png">
 <style>
   :root {
     --bg: #f4f1ea; --panel: #fffdf9; --line: #e2dccf; --ink: #2b2a27; --muted: #77726a;
@@ -188,11 +189,12 @@
   .menu-list a:hover { background: var(--bg); }
   .menu-list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
   #btnUndo { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h1 .logo { width: 28px; height: 28px; vertical-align: -7px; margin-right: 9px; border-radius: 6px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Arbre <span>généalogique</span></h1>
+  <h1><img src="icone.png" alt="" class="logo">Mon arbre <span>généalogique</span></h1>
   <span id="chip" class="chip off">Base INSEE…</span>
   <div class="spacer"></div>
   <button id="btnUndo" disabled>↶ Annuler</button>

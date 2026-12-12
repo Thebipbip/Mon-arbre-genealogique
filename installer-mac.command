@@ -1,9 +1,9 @@
 #!/bin/bash
-# Arbre généalogique : installation sur macOS (double-clic, ou « bash installer-mac.command »)
+# Mon arbre généalogique : installation sur macOS (double-clic, ou « bash installer-mac.command »)
 cd "$(dirname "$0")" || exit 1
 echo ""
 echo " =============================================="
-echo "    Arbre généalogique : installation (macOS)"
+echo "    Mon arbre généalogique : installation (macOS)"
 echo " =============================================="
 echo ""
 
@@ -60,10 +60,7 @@ echo "[3/4] Installation des bibliothèques (DuckDB, pywebview, Pillow, PyInstal
 
 # ---------- 4. Application ----------
 echo "[4/4] Construction de l'application (1 à 3 minutes)…"
-.venv/bin/python -m PyInstaller --noconfirm --clean --windowed \
-  --name "Arbre genealogique" --add-data "ui:ui" \
-  --collect-all duckdb --osx-bundle-identifier fr.arbre-genealogique.app \
-  arbre_genealogique.py > build.log 2>&1
+.venv/bin/python -m PyInstaller --noconfirm --clean arbre.spec > build.log 2>&1
 
 APP="dist/Arbre genealogique.app"
 if [ -d "$APP" ]; then

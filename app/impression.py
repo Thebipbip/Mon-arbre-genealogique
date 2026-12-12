@@ -201,7 +201,7 @@ def build_html(arbre, pid, kind="ascendance", gens=5, fmt="A4", for_pdf=False):
     pr, nom = _name(p)
     qui = f"{pr} {nom}".strip()
     today = datetime.now().strftime("%d/%m/%Y")
-    pied = (f"<div class='pied'><span>Arbre généalogique · imprimé le {today}</span>"
+    pied = (f"<div class='pied'><span>Mon arbre généalogique · imprimé le {today}</span>"
             f"<span>Données saisies et propositions INSEE acceptées</span></div>")
     pages = []
     if kind == "descendance":
