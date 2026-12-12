@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.1.1
+- Windows : correction du démarrage quand le zip téléchargé a été extrait avec l'Explorateur (erreur « Python.Runtime.dll »). L'application retire elle-même le blocage « fichier venant d'Internet ».
+
 ## 4.1.0
 - Mises à jour automatiques : l'application vérifie au démarrage si une nouvelle version existe et l'installe en un clic (sauvegarde de l'arbre avant, retour à l'ancienne version en cas d'échec).
 - Menu Outils > Rechercher une mise à jour ; option dans les Réglages.
