@@ -1,0 +1,712 @@
+"""Fonctions appelées par l'interface (pont JavaScript ↔ Python)."""
+import functools
+import os
+import subprocess
+import sys
+import threading
+import traceback
+
+from .arbre import Arbre
+from .historique import Historique, annulable
+from .miseajour import MiseAJour
+from .version import VERSION
+from .insee import InseeBase, record_to_person
+from .paths import data_dir
+from .proposals import KINDS, Proposer
+from .sources import (ONLINE, ExtraData, catalogue_sources, links_for, search_online,
+                      test_online)
+
+
+def safe(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return {"ok": True, "data": fn(*args, **kwargs)}
+        except Exception as e:
+            traceback.print_exc()
+            return {"ok": False, "error": str(e)}
+    return wrapper
+
+
+class Api:
+    """Toutes les méthodes publiques sont exposées à JavaScript."""
+
+    def __init__(self, data_path=None):
+        self._dir = data_path or data_dir()
+        self._arbre = Arbre(self._dir / "arbre.sqlite")
+        from .photos import Photos
+        self._photos = Photos(self._dir)
+        self._arbre.thumb_url = self._photos.data_url
+        self._insee = InseeBase(self._dir)
+        self._extra = ExtraData(self._dir)
+        self._prop = Proposer(self._arbre, self._insee, self._extra)
+        self._maj = MiseAJour(self._dir, lambda k, d="": self._arbre.settings().get(k, d),
+                              self._arbre.set_setting)
+        self._hist = Historique(self._arbre, self._dir)
+        try:
+            self._hist.auto_backup()
+        except Exception:
+            traceback.print_exc()
+
+    # -- carte des lieux ---------------------------------------------------
+    def _get_carte(self):
+        if getattr(self, "_carte", None) is None:
+            from .carte import Carte
+            self._carte = Carte(self._arbre, self._dir)
+        return self._carte
+
+    @safe
+    def carte_points(self, filtre="tout", annee_min=None, annee_max=None):
+        return self._get_carte().points(filtre, annee_min, annee_max)
+
+    @safe
+    def carte_geocoder(self, lot=40):
+        return self._get_carte().geocoder(lot)
+
+    @safe
+    def carte_trajectoire(self, pid):
+        return self._get_carte().trajectoire(int(pid))
+
+    # -- éventail ----------------------------------------------------------
+    @safe
+    def eventail_svg(self, pid, gens=5, demi=True, coloration="lignee"):
+        from .eventail import svg_eventail
+        return svg_eventail(self._arbre, int(pid), int(gens), bool(demi), coloration=coloration)
+
+    # -- analyses (cohérence, statistiques, parenté) ------------------------
+    @safe
+    def coherence(self):
+        from .analyses import coherence
+        return coherence(self._arbre)
+
+    @safe
+    def statistiques(self):
+        from .analyses import statistiques
+        return statistiques(self._arbre)
+
+    @safe
+    def parente(self, a, b):
+        from .analyses import parente
+        return parente(self._arbre, int(a), int(b))
+
+    # -- mises à jour --------------------------------------------------------
+    @safe
+    def check_update(self, force=False):
+        return self._maj.verifier(bool(force))
+
+    @safe
+    def ignore_update(self, version):
+        self._maj.ignorer(version)
+        return True
+
+    @safe
+    def start_update(self):
+        return self._maj.demarrer()
+
+    @safe
+    def update_status(self):
+        return self._maj.etat
+
+    @safe
+    def install_update(self):
+        try:
+            self._hist.backup_now("avant mise à jour")
+        except Exception:
+            traceback.print_exc()
+        self._maj.installer()
+        win = getattr(self, "_window", None)
+        if win is not None:
+            threading.Timer(0.8, win.destroy).start()
+        return True
+
+    # -- historique --------------------------------------------------------
+    @safe
+    def undo(self):
+        return {"label": self._hist.undo(), **self._hist.etat()}
+
+    @safe
+    def redo(self):
+        return {"label": self._hist.redo(), **self._hist.etat()}
+
+    @safe
+    def undo_state(self):
+        return self._hist.etat()
+
+    @safe
+    def list_backups(self):
+        return self._hist.list_backups()
+
+    @safe
+    def backup_now(self, label=""):
+        return self._hist.backup_now(label)
+
+    @safe
+    def restore_backup(self, nom):
+        return self._hist.restore(nom)
+
+    # -- état ------------------------------------------------------------
+    @safe
+    def status(self):
+        return {"version": VERSION, "insee": self._insee.status(), "complements": self._extra.status(),
+                "personnes": self._arbre.count(),
+                "dossier": str(self._dir), "reglages": self._arbre.settings()}
+
+    @safe
+    def install_insee(self):
+        return self._insee.start_install()
+
+    @safe
+    def install_complements(self):
+        return self._extra.start_install()
+
+    # -- sources complémentaires ------------------------------------------
+    @safe
+    def sources_for(self, pid):
+        """Origine du nom, archives à consulter et liens, sans appel réseau."""
+        p = self._arbre.raw(int(pid))
+        if not p:
+            raise ValueError("Personne introuvable")
+        from .textutil import dep_of
+        archives = []
+        seen = set()
+        for lieu, code in (("naissance", p["naiss_code"]), ("décès", p["deces_code"])):
+            dep = dep_of(code)
+            if dep and dep not in seen and not dep.startswith("99"):
+                seen.add(dep)
+                archives.append({"lieu": lieu, "dep": dep, "fonds": self._extra.archives(dep)})
+        return {
+            "origine": self._extra.nom_origine(p["nom"]) if p["nom"] else None,
+            "archives": archives,
+            "liens": links_for(p),
+            "complements": self._extra.status(),
+            "en_ligne": self._arbre.settings().get("en_ligne", "1") == "1",
+        }
+
+    def _enabled_online(self):
+        st = self._arbre.settings()
+        if st.get("en_ligne", "1") != "1":
+            return []
+        return [k for k in ONLINE if st.get(f"src_{k}", "1") == "1"]
+
+    @safe
+    def search_online(self, pid):
+        which = self._enabled_online()
+        if not which:
+            raise ValueError("Aucune recherche en ligne activée (page Sources)")
+        p = self._arbre.raw(int(pid))
+        if not p:
+            raise ValueError("Personne introuvable")
+        return search_online(p, which)
+
+    @safe
+    def sources_page(self):
+        st = self._arbre.settings()
+        ext = self._extra.status()
+        parts = ext.get("parts", "").split(",") if ext.get("phase") == "ready" else []
+        counts = self._extra.parts_info() if parts else {}
+        ins = self._insee.status()
+        out = []
+        for src in catalogue_sources():
+            k = src["id"]
+            if k == "insee_deces":
+                src["etat"] = ins["phase"]
+                src["detail"] = (f"{int(ins.get('rows', 0)):,} décès, importés le {ins.get('imported', '')}"
+                                 .replace(",", " ") if ins["phase"] == "ready" else ins.get("message", ""))
+            elif src["categorie"] == "locale":
+                if k in parts:
+                    src["etat"] = "ready"
+                    n = counts.get(k)
+                    unit = {"noms": "noms", "prenoms": "lignes", "catalogue": "fonds"}[k]
+                    src["detail"] = f"{n:,} {unit}, importés le {ext.get('imported', '')}".replace(",", " ") \
+                        if n is not None else ""
+                else:
+                    src["etat"] = "build" if ext["phase"] == "build" else "absent"
+                    src["detail"] = ext.get("message", "")
+            elif src["categorie"] == "en_ligne":
+                src["actif"] = st.get(f"src_{k}", "1") == "1"
+            out.append(src)
+        return {"sources": out, "en_ligne": st.get("en_ligne", "1") == "1",
+                "complements": ext, "insee": ins,
+                "departements": self._extra.departements() if "catalogue" in parts else []}
+
+    @safe
+    def test_source(self, key):
+        if key not in ONLINE:
+            raise ValueError("Source inconnue")
+        return test_online(key)
+
+    @safe
+    def print_tree(self, pid, kind="ascendance", gens=5, fmt="A4", open_it=True):
+        from .impression import write_print
+        _, path = write_print(self._arbre, self._dir, int(pid), kind, gens, fmt)
+        if open_it:
+            import webbrowser
+            webbrowser.open(path.as_uri())
+        return {"path": str(path)}
+
+    def _save_path(self, default_name, label, ext):
+        """Fenêtre « Enregistrer sous » ; sans fenêtre (tests), dossier exports des données."""
+        from pathlib import Path
+        win = getattr(self, "_window", None)
+        if win is not None:
+            import webview
+            try:
+                docs = str(Path.home() / "Documents")
+                res = win.create_file_dialog(webview.SAVE_DIALOG, directory=docs,
+                                             save_filename=default_name,
+                                             file_types=(f"{label} (*.{ext})",))
+            except Exception:
+                res = win.create_file_dialog(webview.SAVE_DIALOG, save_filename=default_name)
+            if not res:
+                return None
+            path = Path(res[0] if isinstance(res, (list, tuple)) else res)
+            if path.suffix.lower() != f".{ext}":
+                path = path.with_suffix(f".{ext}")
+            return path
+        out = self._dir / "exports"
+        out.mkdir(exist_ok=True)
+        return out / default_name
+
+    @staticmethod
+    def _reveal(path):
+        try:
+            if os.name == "nt":
+                os.startfile(str(path))
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(path)])
+        except Exception:
+            pass
+
+    @safe
+    def export_pdf(self, pid, kind="ascendance", gens=5, fmt="A4", open_it=True):
+        from .impression import html_to_pdf, slug_of, write_print
+        title, html_path = write_print(self._arbre, self._dir, int(pid), kind, gens, fmt, for_pdf=True)
+        dest = self._save_path(f"{slug_of(title)}.pdf", "PDF", "pdf")
+        if dest is None:
+            return {"cancelled": True}
+        html_to_pdf(html_path, dest)
+        if open_it:
+            self._reveal(dest)
+        return {"path": str(dest)}
+
+    @safe
+    @annulable
+    def import_gedcom(self, mode="ajouter", content_b64=None):
+        """Importe un GEDCOM : fenêtre de choix du fichier, ou contenu envoyé par la page (tests)."""
+        import base64
+        from datetime import datetime
+        from .gedcom import import_gedcom
+        base_dir = None
+        if content_b64:
+            raw = base64.b64decode(content_b64)
+        else:
+            win = getattr(self, "_window", None)
+            if win is None:
+                raise RuntimeError("Choix de fichier indisponible dans ce mode")
+            import webview
+            res = win.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False, file_types=(
+                "GEDCOM et GEDZIP (*.ged;*.GED;*.gdz;*.GDZ;*.zip)", "Tous les fichiers (*.*)"))
+            if not res:
+                return {"cancelled": True}
+            from pathlib import Path
+            base_dir = Path(res[0]).parent
+            with open(res[0], "rb") as f:
+                raw = f.read()
+        backup = None
+        if mode == "remplacer" and self._arbre.count():
+            bdir = self._dir / "sauvegardes"
+            bdir.mkdir(exist_ok=True)
+            backup = bdir / f"arbre avant import {datetime.now().strftime('%Y-%m-%d %H%M%S')}.sqlite"
+            self._arbre.backup(backup)
+            self._arbre.clear()
+        lookup = (lambda nom, dep: self._insee.commune_codes(nom, dep)) if self._insee.ready else None
+        rep = import_gedcom(self._arbre, raw, lookup, self._photos, base_dir)
+        rep["sauvegarde"] = str(backup) if backup else ""
+        return rep
+
+    @safe
+    def export_gedcom(self, fmt="5.5.1"):
+        """fmt : « 5.5.1 » (.ged + dossier photos), « 7.0 » (.ged + dossier photos) ou « gdz »."""
+        import shutil
+        from datetime import datetime
+        from .gedcom import export, export_gdz
+        if not self._arbre.count():
+            raise ValueError("L'arbre est vide")
+        try:
+            who = os.getlogin()
+        except Exception:
+            who = "Utilisateur"
+        base = f"Arbre genealogique {datetime.now().strftime('%Y-%m-%d')}"
+        pdir = self._photos.dir
+        if fmt == "gdz":
+            dest = self._save_path(base + ".gdz", "GEDZIP", "gdz")
+            if dest is None:
+                return {"cancelled": True}
+            n = export_gdz(self._arbre, pdir, dest, who)
+            return {"path": str(dest), "personnes": self._arbre.count(), "photos": n}
+        dest = self._save_path(base + ".ged", "GEDCOM", "ged")
+        if dest is None:
+            return {"cancelled": True}
+        folder = dest.stem + " photos"
+        text, media = export(self._arbre, who, "7.0" if fmt.startswith("7") else "5.5.1",
+                             folder + "/", photo_exists=lambda n: (pdir / n).exists())
+        dest.write_text(text, encoding="utf-8", newline="")
+        if media:
+            (dest.parent / folder).mkdir(exist_ok=True)
+            for name, rel in media:
+                shutil.copy(pdir / name, dest.parent / rel)
+        return {"path": str(dest), "personnes": self._arbre.count(), "photos": len(media),
+                "dossier_photos": str(dest.parent / folder) if media else ""}
+
+    @safe
+    def open_url(self, url):
+        import webbrowser
+        if not str(url).startswith(("http://", "https://")):
+            raise ValueError("Adresse invalide")
+        webbrowser.open(url)
+        return True
+
+    @safe
+    def install_from_file(self):
+        """Choisir un deces.parquet déjà téléchargé (si le téléchargement est bloqué)."""
+        win = getattr(self, "_window", None)
+        if win is None:
+            raise RuntimeError("Sélection de fichier indisponible dans ce mode")
+        import webview
+        paths = win.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False,
+                                       file_types=("Fichier Parquet (*.parquet)",))
+        if not paths:
+            return False
+        self._insee.start_install(local_parquet=paths[0])
+        return True
+
+    @safe
+    def set_setting(self, k, v):
+        self._arbre.set_setting(k, v)
+        return self._arbre.settings()
+
+    @safe
+    def open_data_folder(self):
+        if os.name == "nt":
+            os.startfile(self._dir)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(self._dir)])
+        else:
+            subprocess.Popen(["xdg-open", str(self._dir)])
+        return True
+
+    # -- personnes -------------------------------------------------------
+    @safe
+    def list_persons(self, q=""):
+        return self._arbre.list(q or "")
+
+    @safe
+    def get_person(self, pid):
+        d = self._arbre.detail(int(pid))
+        if not d:
+            raise ValueError("Personne introuvable")
+        d["fiche"]["photo_url"] = self._photos.data_url(d["fiche"].get("photo"))
+        for m in d["medias"]:
+            m["thumb"] = self._photos.data_url(m["fichier"])
+            m["principal"] = d["fiche"].get("photo") == m["fichier"]
+            m["image"] = self._photos.is_image(m["fichier"])
+        return d
+
+    @safe
+    @annulable
+    def set_photo(self, pid, content_b64=None, ext=".jpg"):
+        """Choisit une photo (fenêtre de fichier, ou contenu envoyé par la page)."""
+        import base64
+        pid = int(pid)
+        if content_b64:
+            name = self._photos.add_bytes(base64.b64decode(content_b64), ext)
+        else:
+            win = getattr(self, "_window", None)
+            if win is None:
+                raise RuntimeError("Choix de fichier indisponible dans ce mode")
+            import webview
+            res = win.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False, file_types=(
+                "Images (*.jpg;*.jpeg;*.png;*.gif;*.webp;*.bmp;*.tif;*.tiff)",))
+            if not res:
+                return {"cancelled": True}
+            name = self._photos.add_file(res[0])
+        self._arbre.set_photo(pid, name)
+        return {"photo_url": self._photos.data_url(name)}
+
+    # -- fiche complète ----------------------------------------------------
+    @safe
+    @annulable
+    def save_union(self, pid, other_id, form):
+        self._arbre.save_union(int(pid), int(other_id), form or {})
+        return True
+
+    @safe
+    @annulable
+    def save_event(self, pid, form):
+        return {"id": self._arbre.save_event(int(pid), form or {})}
+
+    @safe
+    @annulable
+    def delete_event(self, eid):
+        self._arbre.delete_event(int(eid))
+        return True
+
+    @safe
+    @annulable
+    def save_citation(self, pid, form):
+        return {"id": self._arbre.save_citation(int(pid), form or {})}
+
+    @safe
+    @annulable
+    def delete_citation(self, cid):
+        self._arbre.delete_citation(int(cid))
+        return True
+
+    @safe
+    def media_list(self, pid):
+        out = []
+        p = self._arbre.raw(int(pid))
+        for m in self._arbre.media(int(pid)):
+            m["thumb"] = self._photos.data_url(m["fichier"])
+            m["principal"] = bool(p and p.get("photo") == m["fichier"])
+            m["image"] = self._photos.is_image(m["fichier"])
+            out.append(m)
+        return out
+
+    @safe
+    @annulable
+    def add_media(self, pid, kind="document", content_b64=None, ext=".jpg", titre=""):
+        """Ajoute une photo ou un document (image ou PDF) : fenêtre de fichier ou contenu envoyé."""
+        import base64
+        from pathlib import Path
+        pid = int(pid)
+        if content_b64:
+            name = self._photos.add_bytes(base64.b64decode(content_b64), ext)
+            fname = titre
+        else:
+            win = getattr(self, "_window", None)
+            if win is None:
+                raise RuntimeError("Choix de fichier indisponible dans ce mode")
+            import webview
+            res = win.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False, file_types=(
+                "Images et PDF (*.jpg;*.jpeg;*.png;*.gif;*.webp;*.bmp;*.tif;*.tiff;*.pdf)",))
+            if not res:
+                return {"cancelled": True}
+            name = self._photos.add_file(res[0], allow_docs=True)
+            fname = Path(res[0]).stem
+        kind = "photo" if kind == "photo" and self._photos.is_image(name) else "document"
+        mid = self._arbre.add_media(pid, name, kind, titre or fname or ("Photo" if kind == "photo" else "Document"))
+        p = self._arbre.raw(pid)
+        if kind == "photo" and not p.get("photo"):
+            self._arbre.set_photo(pid, name)
+        return {"id": mid}
+
+    @safe
+    @annulable
+    def update_media(self, mid, titre, kind):
+        self._arbre.update_media(int(mid), titre or "", "photo" if kind == "photo" else "document")
+        return True
+
+    @safe
+    @annulable
+    def delete_media(self, mid):
+        self._arbre.delete_media(int(mid))
+        return True
+
+    @safe
+    @annulable
+    def set_main_photo(self, mid):
+        m = self._arbre.media_item(int(mid))
+        if not m or not self._photos.is_image(m["fichier"]):
+            raise ValueError("Ce média n'est pas une image")
+        self._arbre.set_photo(m["person_id"], m["fichier"])
+        return True
+
+    @safe
+    def open_media(self, mid):
+        """Image : renvoyée pour affichage ; PDF : ouvert avec le lecteur du système."""
+        m = self._arbre.media_item(int(mid))
+        if not m:
+            raise ValueError("Document introuvable")
+        if self._photos.is_image(m["fichier"]):
+            return {"image": self._photos.full_data_url(m["fichier"]), "titre": m["titre"]}
+        path = self._photos.path(m["fichier"])
+        if getattr(self, "_window", None) is not None:
+            self._reveal(path)
+        else:
+            import webbrowser
+            webbrowser.open(path.as_uri())
+        return {"opened": True}
+
+    @safe
+    @annulable
+    def remove_photo(self, pid):
+        self._arbre.set_photo(int(pid), None)
+        return True
+
+    @safe
+    def photo_full(self, pid):
+        p = self._arbre.raw(int(pid))
+        return self._photos.full_data_url(p.get("photo")) if p else None
+
+    @safe
+    @annulable
+    def save_person(self, form):
+        return {"id": self._arbre.save_from_form(form)}
+
+    @safe
+    @annulable
+    def delete_person(self, pid):
+        self._arbre.delete(int(pid))
+        return True
+
+    @safe
+    @annulable
+    def unlink_insee(self, pid):
+        self._arbre.unlink_insee(int(pid))
+        return True
+
+    @safe
+    def search_communes(self, q):
+        return self._insee.search_communes(q)
+
+    # -- relations -------------------------------------------------------
+    def _attach(self, pid, rel, other):
+        """Relie la personne `other` à `pid` selon la relation `rel`."""
+        a = self._arbre
+        p = a.raw(pid)
+        if rel in ("pere", "mere"):
+            a.set_parent(pid, other, rel)
+        elif rel == "conjoint":
+            a.add_union(pid, other)
+        elif rel == "enfant":
+            role = "mere" if p["sexe"] == "F" else "pere"
+            a.set_parent(other, pid, role)
+            conj = a.spouses(pid)
+            if len(conj) == 1:
+                autre = conj[0]
+                a.set_parent(other, autre["id"], "pere" if role == "mere" else "mere")
+        elif rel == "frere_soeur":
+            self._share_parents(pid, other)
+        else:
+            raise ValueError(f"Relation inconnue : {rel}")
+
+    def _share_parents(self, pid, other):
+        a = self._arbre
+        p = a.raw(pid)
+        pere_id, mere_id = p["pere_id"], p["mere_id"]
+        if not pere_id and not mere_id:
+            # aucun parent connu : un père « à identifier » relie la fratrie
+            pere_id = a.create({"nom": p["nom"], "sexe": "M"}, placeholder=1)
+            a.set_parent(pid, pere_id, "pere")
+        if pere_id:
+            a.set_parent(other, pere_id, "pere")
+        if mere_id:
+            a.set_parent(other, mere_id, "mere")
+
+    @safe
+    @annulable
+    def add_relative(self, pid, rel, form):
+        pid = int(pid)
+        a = self._arbre
+        p = a.raw(pid)
+        form = dict(form or {})
+        if rel == "pere":
+            form.setdefault("sexe", "M")
+        if rel == "mere":
+            form.setdefault("sexe", "F")
+        # un parent « à identifier » est complété au lieu d'en créer un second
+        if rel in ("pere", "mere") and p[f"{rel}_id"]:
+            existing = a.raw(p[f"{rel}_id"])
+            if existing and existing["placeholder"]:
+                form["id"] = existing["id"]
+                return {"id": a.save_from_form(form)}
+        form.pop("id", None)
+        new_id = a.save_from_form(form)
+        self._attach(pid, rel, new_id)
+        return {"id": new_id}
+
+    @safe
+    @annulable
+    def link_existing(self, pid, rel, other_id):
+        if int(pid) == int(other_id):
+            raise ValueError("Choisis une autre personne")
+        self._attach(int(pid), rel, int(other_id))
+        return True
+
+    @safe
+    @annulable
+    def unlink(self, pid, rel, other_id):
+        a = self._arbre
+        pid, other_id = int(pid), int(other_id)
+        if rel in ("pere", "mere"):
+            a.set_parent(pid, None, rel)
+        elif rel == "conjoint":
+            a.remove_union(pid, other_id)
+        elif rel == "enfant":
+            c = a.raw(other_id)
+            if c["pere_id"] == pid:
+                a.set_parent(other_id, None, "pere")
+            if c["mere_id"] == pid:
+                a.set_parent(other_id, None, "mere")
+        elif rel == "frere_soeur":
+            a.set_parent(other_id, None, "pere")
+            a.set_parent(other_id, None, "mere")
+        return True
+
+    # -- propositions ----------------------------------------------------
+    @safe
+    def proposals(self, pid, kind):
+        if kind not in KINDS:
+            raise ValueError("Type de proposition inconnu")
+        return self._prop.compute(int(pid), kind)
+
+    @safe
+    @annulable
+    def decide(self, pid, kind, rkey, action, autre_parent_id=None):
+        pid = int(pid)
+        a = self._arbre
+        if action in ("rejeter", "plus_tard"):
+            a.decide(pid, kind, rkey, "rejete" if action == "rejeter" else "plus_tard")
+            return {"id": pid}
+        if action != "accepter":
+            raise ValueError("Action inconnue")
+        rec = self._insee.get(rkey)
+        if not rec:
+            raise ValueError("Enregistrement INSEE introuvable")
+        data = record_to_person(rec)
+        src = {k: "INSEE" for k in data if k != "insee_key" and data[k]}
+        a.decide(pid, kind, rkey, "accepte")
+
+        if kind == "identite":
+            p = a.raw(pid)
+            if p["nom"]:
+                data.pop("nom")  # on garde l'orthographe saisie
+                src.pop("nom", None)
+            a.update(pid, data, sources=src)
+            return {"id": pid}
+
+        if kind == "pere":
+            p = a.raw(pid)
+            if p["pere_id"] and a.raw(p["pere_id"])["placeholder"]:
+                a.update(p["pere_id"], data, sources=src)
+                return {"id": p["pere_id"]}
+            new_id = a.create(data, sources=src)
+            a.set_parent(pid, new_id, "pere")
+            return {"id": new_id}
+
+        if kind == "fratrie":
+            new_id = a.create(data, sources=src)
+            self._share_parents(pid, new_id)
+            return {"id": new_id}
+
+        if kind == "enfants":
+            p = a.raw(pid)
+            new_id = a.create(data, sources=src)
+            role = "mere" if p["sexe"] == "F" else "pere"
+            a.set_parent(new_id, pid, role)
+            if autre_parent_id:
+                a.set_parent(new_id, int(autre_parent_id), "pere" if role == "mere" else "mere")
+            return {"id": new_id}
+
+        raise ValueError("Type de proposition inconnu")

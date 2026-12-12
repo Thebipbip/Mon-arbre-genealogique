@@ -1,0 +1,116 @@
+ARBRE GÉNÉALOGIQUE — V4.1
+Créé par Aurélien Lefebvre
+
+INSTALLATION
+Voir le fichier INSTALLATION.txt (Windows et macOS, pas à pas).
+
+UTILISATION
+- Ajoute une personne avec ce que tu sais (nom, prénom, date ou année, commune).
+- Onglet « Propositions » :
+  · Est-ce cette personne ? : correspondances dans les décès INSEE ; « C'est lui / elle » complète la fiche.
+  · Père possible, frères et sœurs possibles, enfants possibles : hypothèses fondées sur le nom,
+    les communes et les écarts d'âge, avec un score et les raisons affichées.
+  · ✓ Ajouter, ✗ Non (ne sera plus reproposé), Plus tard (reste en bas de liste).
+- Chaque personne ajoutée a ses propres propositions : l'arbre s'étend de proche en proche.
+- La mère ne peut pas être proposée (nom de naissance différent) : ajoute-la à la main,
+  puis cherche son identité INSEE. Pour proposer les enfants d'une femme, ajoute son conjoint.
+- Pour relier une fratrie sans parent connu, un père « à identifier » est créé ; accepter un père
+  proposé le complète.
+
+PAGE ET ONGLET SOURCES (V2.1)
+- Bouton « Sources » en haut : état de chaque source, installation et mise à jour,
+  activation et test de chaque service en ligne, liste des archives par département.
+- Données complémentaires (≈ 25 Mo, bouton « Installer ») : fichier des noms INSEE
+  (origine et rareté des noms, 1891-2000), fichier des prénoms INSEE (rareté des prénoms),
+  catalogue des archives départementales en ligne (data.gouv.fr).
+  Un nom ou un prénom rare augmente le score des propositions, un nom très courant le baisse.
+- Archives à consulter : fonds en ligne des départements de naissance et de décès.
+- Recherches en ligne, à la demande : Open Archives (actes belges et néerlandais),
+  Gallica (presse, annuaires), Wikidata. Le nom, le prénom et l'année leur sont envoyés ;
+  désactivable dans les réglages.
+- Autres sources (sans API) : lien pré-rempli quand c'est possible (FamilySearch, Geneanet,
+  matchID), sinon lien + bouton « Copier le nom » : recensements Socface, Grand Mémorial,
+  Mémoire des hommes, MémorialGenWeb, Léonore, ANOM, Filae, RetroNews.
+  Les plus pertinentes pour la personne sont marquées d'une étoile.
+
+IMPRIMER ET EXPORTER (V2.2)
+Bouton « Imprimer / Exporter » en haut, pour la personne sélectionnée :
+- Arbre d'ascendance (3 à 7 générations, numéros Sosa) suivi de la liste d'ascendance,
+  ou descendance (numérotation d'Aboville, avec les conjoints). A4 ou A3 paysage
+  (A3 conseillé à partir de 6 générations).
+- « Aperçu et impression » : la page s'ouvre dans le navigateur avec la fenêtre d'impression.
+- « Exporter en PDF » : PDF créé directement (via Microsoft Edge sous Windows ; sur Mac, Chrome
+  ou Edge doit être installé, sinon utilise « Aperçu et impression » > Enregistrer en PDF).
+- « Exporter en GEDCOM (.ged) » : tout l'arbre au format standard de la généalogie (GEDCOM 5.5.1,
+  UTF-8), à importer dans Geneanet, Heredis, Ancestry, MyHeritage, Gramps… Les lieux suivent
+  le format « Commune, Code INSEE, Département, Pays » et la source INSEE est citée.
+
+IMPORTER UN GEDCOM (V2.3)
+Bouton « Importer un GEDCOM » à gauche : reprend un arbre exporté de Geneanet, Heredis, Ancestry,
+MyHeritage, Gramps… (UTF-8 ou ANSI). Au choix : ajouter à l'arbre actuel, ou le remplacer
+(une copie de l'arbre est d'abord faite dans le dossier « sauvegardes » des données).
+- Repris : noms (dont nom d'usage, surnom, autres prénoms), sexe, naissance, baptême, décès,
+  inhumation, lieux, liens parents-enfants, mariages et divorces, professions et domiciles datés,
+  sources avec cote, notes, photos et documents.
+- Les dates approximatives (vers, avant, entre…) sont arrondies à l'année et l'original est noté.
+- Les lieux sont reliés au code INSEE de la commune quand la base INSEE est installée
+  (un code postal est corrigé automatiquement).
+- Formats acceptés : GEDCOM 5.5.1, GEDCOM 7 (.ged) et GEDZIP (.gdz, GEDCOM 7 + photos).
+  Les photos liées sont reprises (pour un .ged, laisse le dossier des photos à côté du fichier).
+
+PHOTOS (V2.4)
+- Une photo par personne : « Ajouter une photo » sur la fiche ; clic sur la photo pour l'agrandir.
+- Les photos sont copiées dans le dossier « photos » des données ; elles apparaissent dans l'arbre.
+- Export : GEDCOM 5.5.1 ou 7 (.ged + dossier « … photos » à côté), ou GEDZIP (.gdz) qui
+  contient l'arbre et les photos dans un seul fichier.
+
+FICHE COMPLÈTE (V3)
+- Identité : nom de naissance, nom d'usage (marital…), prénoms, autres prénoms ou variantes, surnom.
+- Naissance et baptême, décès et inhumation : chacun avec sa date et son lieu.
+- Unions : pour chaque conjoint, « Modifier » donne la date et le lieu du mariage, et du divorce.
+  Ils apparaissent dans la descendance imprimée.
+- Professions et domiciles successifs, avec dates (depuis / jusqu'à) et lieu.
+- Sources : pour chaque information (naissance, mariage, profession…), titre de l'acte, cote,
+  lien vers le registre en ligne (cliquable) et document scanné lié.
+- Photos et documents : plusieurs photos (une est la photo principale de l'arbre) et des actes
+  scannés en image ou en PDF. Clic sur une vignette pour l'ouvrir.
+- Tout est repris dans les exports GEDCOM et GEDZIP (le .gdz contient aussi les documents).
+
+NOUVEAUTÉS V4.1
+- Mises à jour automatiques depuis GitHub (voir INSTALLATION.txt) : vérification au démarrage,
+  installation en un clic, sauvegarde de l'arbre avant, retour en arrière en cas d'échec.
+  Outils > Rechercher une mise à jour ; option dans les Réglages.
+
+NOUVEAUTÉS V4
+- ↶ Annuler (en haut, ou Ctrl+Z / ⌘Z hors des champs de saisie) : défait la dernière action
+  (modification, suppression, lien, import…), jusqu'à 20 actions. Ctrl+Maj+Z ou Ctrl+Y : rétablir.
+  L'historique est remis à zéro quand on ferme l'application.
+- Sauvegardes automatiques : une copie de l'arbre est faite à chaque démarrage si l'arbre a changé
+  (les 10 dernières sont gardées). Outils > Sauvegardes : sauvegarder maintenant, restaurer
+  (une copie « avant restauration » est faite d'abord, et la restauration s'annule avec Ctrl+Z).
+- Carte : naissances, baptêmes, mariages, décès, inhumations, domiciles et professions sur une
+  carte OpenStreetMap ; filtre (tout l'arbre, ascendance, descendance, une personne), période,
+  parcours de la personne. Les communes sont localisées une fois via geo.api.gouv.fr (Internet
+  nécessaire la première fois), puis gardées en mémoire. Les lieux à l'étranger ne sont pas placés.
+- Éventail : ascendance en demi-cercle ou en cercle complet, 3 à 7 générations, couleurs par
+  lignée ou par génération ; clic sur une case pour ouvrir la fiche. Aussi dans
+  « Imprimer / Exporter » (A3 conseillé à partir de 6 générations).
+- Outils > Statistiques : chiffres clés, complétude des fiches, espérance de vie, âges au mariage
+  et au premier enfant, noms, prénoms, professions, communes, naissances par décennie…
+- Outils > Contrôle de cohérence : dates impossibles ou douteuses (enfant né avant ses parents,
+  mère trop âgée, baptême avant la naissance, mariage après un décès…), boucles, doublons
+  probables, lieux sans code INSEE. Clic sur une alerte pour ouvrir la fiche.
+- Calcul de parenté (Outils, ou bouton « Lien de parenté avec… » sur la fiche) : lien précis
+  (cousin issu de germain, grand-oncle, beau-frère…), ancêtre commun, chemin et degré civil.
+
+LIMITES DES DONNÉES
+- Seuls les décès depuis 1970 sont présents ; les personnes vivantes n'y sont pas.
+- Le fichier ne contient aucun lien familial : toute proposition est une hypothèse à vérifier
+  (actes d'état civil, livret de famille, mémoire familiale).
+- Les décès dont la famille s'est opposée à la rediffusion sont exclus.
+
+DONNÉES
+Ton arbre et la base INSEE sont dans %LOCALAPPDATA%\ArbreGenealogique
+(bouton « Dossier des données »). Pour sauvegarder ton arbre, copie arbre.sqlite.
+
+Source : fichier des personnes décédées, INSEE, licence ouverte Etalab, via data.gouv.fr.

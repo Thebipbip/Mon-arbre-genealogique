@@ -1,0 +1,88 @@
+# Construit l'application pour Windows et macOS puis publie une « release » GitHub.
+# Déclenchement : pousser une étiquette de version, par ex.  git tag v4.2.0 && git push origin v4.2.0
+name: Publier une version
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  construire:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            asset: ArbreGenealogique-windows.zip
+          - os: macos-15
+            asset: ArbreGenealogique-macos-arm64.zip
+          - os: macos-15-intel
+            asset: ArbreGenealogique-macos-intel.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Vérifier que la version du code correspond à l'étiquette
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          V=$(python -c "import re;print(re.search(r'VERSION = \"(.+?)\"', open('app/version.py').read()).group(1))")
+          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "app/version.py ($V) ≠ étiquette ${GITHUB_REF_NAME}"; exit 1; }
+
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Tests rapides
+        shell: bash
+        run: python -m compileall -q app
+
+      - name: Construire (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name ArbreGenealogique --add-data "ui;ui" --collect-all duckdb --hidden-import clr arbre_genealogique.py
+          Compress-Archive -Path dist\ArbreGenealogique -DestinationPath ${{ matrix.asset }}
+
+      - name: Construire (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name "Arbre genealogique" --add-data "ui:ui" --collect-all duckdb --osx-bundle-identifier fr.arbre-genealogique.app arbre_genealogique.py
+          ditto -c -k --sequesterRsrc --keepParent "dist/Arbre genealogique.app" ${{ matrix.asset }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+  publier:
+    needs: construire
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: paquets
+          merge-multiple: true
+      - name: Empreintes et notes de version
+        run: |
+          cd paquets && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt && cd ..
+          V="${GITHUB_REF_NAME#v}"
+          awk -v v="$V" '$0 ~ "^## "v"( |$)" {f=1; next} /^## / && f {exit} f' NOUVEAUTES.md > notes.md
+          [ -s notes.md ] || echo "Version $V" > notes.md
+          cat notes.md
+      - name: Créer la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" paquets/*.zip paquets/SHA256SUMS.txt \
+            --title "Arbre généalogique ${GITHUB_REF_NAME#v}" --notes-file notes.md

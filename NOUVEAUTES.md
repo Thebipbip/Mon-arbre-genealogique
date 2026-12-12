@@ -1,0 +1,12 @@
+# Nouveautés
+
+## 4.1.0
+- Mises à jour automatiques : l'application vérifie au démarrage si une nouvelle version existe et l'installe en un clic (sauvegarde de l'arbre avant, retour à l'ancienne version en cas d'échec).
+- Menu Outils > Rechercher une mise à jour ; option dans les Réglages.
+
+## 4.0.0
+- Annuler la dernière action (Ctrl+Z) et sauvegardes automatiques.
+- Carte des lieux, vue éventail, statistiques, contrôle de cohérence, calcul de parenté.
+
+## 3.0.0
+- Fiche complète : nom d'usage, surnom, baptême, inhumation, mariages et divorces, professions et domiciles datés, sources détaillées, plusieurs photos et documents.

@@ -1,0 +1,127 @@
+ARBRE GÉNÉALOGIQUE — GUIDE D'INSTALLATION (V4.1)
+Créé par Aurélien Lefebvre
+
+Le même dossier fonctionne sous Windows et sous macOS. Il faut une connexion Internet
+pendant l'installation et au premier lancement.
+
+======================================================================
+CONFIGURATION NÉCESSAIRE
+======================================================================
+- Windows 10 ou 11 (64 bits), ou macOS 11 Big Sur et plus récent (Intel ou Apple Silicon).
+- Environ 3 Go d'espace libre (application ≈ 300 Mo, base INSEE préparée ≈ 2 Go).
+- Aucune connaissance technique : les scripts installent tout, Python compris.
+
+======================================================================
+LE PLUS SIMPLE : TÉLÉCHARGER LA VERSION PRÊTE À L'EMPLOI
+======================================================================
+Sur https://github.com/Thebipbip/Mon-arbre-genealogique/releases/latest :
+- Windows : ArbreGenealogique-windows.zip > clic droit > Extraire tout (dans Documents par ex.)
+  puis double-clic sur ArbreGenealogique.exe (crée un raccourci si tu veux).
+- Mac M1/M2/M3/M4 : ArbreGenealogique-macos-arm64.zip ; Mac Intel : ArbreGenealogique-macos-intel.zip.
+  Double-clic sur le zip, glisse « Arbre genealogique » dans Applications, puis clic droit > Ouvrir.
+Rien d'autre à installer (pas de Python). Les avertissements de sécurité au premier lancement
+sont normaux (logiciel non signé) : Windows « Informations complémentaires > Exécuter quand même »,
+Mac « clic droit > Ouvrir ».
+
+Les méthodes ci-dessous (scripts d'installation) restent possibles si tu préfères construire
+l'application toi-même.
+
+======================================================================
+WINDOWS (depuis les sources)
+======================================================================
+1. Dézipper
+   Fais un clic droit sur « ArbreGenealogique V4.zip » > « Extraire tout… »
+   et choisis par exemple Documents\ArbreGenealogique.
+   Évite un dossier synchronisé OneDrive et ne lance rien depuis l'intérieur du zip.
+
+2. Lancer l'installation
+   Double-clique sur installer.bat.
+   - Si Windows affiche « Windows a protégé votre ordinateur » : clique sur
+     « Informations complémentaires » puis « Exécuter quand même ».
+   - Le script installe Python 3.12 s'il est absent (via winget, sinon depuis python.org,
+     pour ton compte uniquement, sans droits administrateur), crée un environnement isolé,
+     installe les composants puis construit l'application.
+   - Compte 5 à 15 minutes. À la fin, la fenêtre propose de lancer l'application :
+     tape O (oui) ou N (non).
+
+3. Démarrer
+   Un raccourci « Arbre genealogique » est créé sur le bureau.
+   L'application elle-même se trouve dans dist\ArbreGenealogique\ArbreGenealogique.exe.
+
+En cas de problème
+- La construction de l'exe a échoué : les détails sont dans build.log. Double-clique sur
+  lancer.bat, qui démarre l'application depuis les sources.
+- « Python introuvable » après installation : ferme la fenêtre, redémarre la session Windows,
+  relance installer.bat.
+- Fenêtre blanche au lancement : installe « Microsoft Edge WebView2 Runtime »
+  (déjà présent sur Windows 11 et sur la plupart des Windows 10 à jour).
+
+======================================================================
+macOS (depuis les sources)
+======================================================================
+1. Dézipper
+   Double-clique sur « ArbreGenealogique V4.zip » (dans Téléchargements par exemple),
+   puis déplace le dossier ArbreGenealogique dans Documents.
+
+2. Lancer l'installation
+   Fais un clic droit (ou Ctrl + clic) sur installer-mac.command > « Ouvrir »,
+   puis confirme « Ouvrir ». Le double-clic simple est bloqué la première fois par macOS
+   car le fichier vient d'Internet.
+   - Si Python 3.10 à 3.12 n'est pas présent, le script l'installe (via Homebrew s'il existe,
+     sinon depuis python.org) : ton mot de passe de session Mac est alors demandé.
+   - Il construit « Arbre genealogique.app » et le copie dans ton dossier Applications
+     personnel (~/Applications). Compte 5 à 15 minutes ; à la fin, réponds o pour le lancer.
+
+3. Démarrer
+   Ouvre le Finder > Aller > Accueil > Applications > « Arbre genealogique ».
+   Tu peux le glisser dans le Dock.
+   Si macOS indique que l'application ne peut pas être ouverte : clic droit > « Ouvrir »,
+   ou Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ».
+
+En cas de problème
+- « Permission refusée » sur le script : ouvre le Terminal, tape
+  chmod +x  (avec un espace) puis glisse installer-mac.command dans la fenêtre, et Entrée.
+- La construction a échoué : les détails sont dans build.log ; lancer-mac.command
+  démarre l'application depuis les sources (clic droit > Ouvrir).
+
+======================================================================
+PREMIER LANCEMENT (Windows et macOS)
+======================================================================
+1. Clique sur « Télécharger et préparer » : le fichier des décès INSEE (≈ 665 Mo) est
+   téléchargé depuis data.gouv.fr puis préparé sur l'ordinateur (quelques minutes).
+   Si le téléchargement est bloqué (réseau d'entreprise), télécharge deces.parquet à la main
+   depuis la page data.gouv.fr « Agrégation des fichiers des personnes décédées »,
+   puis choisis « Utiliser un fichier .parquet déjà téléchargé ».
+2. Page « Sources » > « Installer » les données complémentaires (≈ 25 Mo : noms, prénoms,
+   catalogue des archives). Facultatif mais améliore les propositions.
+3. Ajoute une première personne, ou importe un arbre existant avec « Importer un GEDCOM ».
+
+======================================================================
+OÙ SONT MES DONNÉES ? SAUVEGARDE
+======================================================================
+Bouton « Dossier des données » dans l'application, ou :
+- Windows : %LOCALAPPDATA%\ArbreGenealogique
+- macOS   : ~/Library/Application Support/ArbreGenealogique
+Ton arbre est le fichier arbre.sqlite ; tes photos et actes scannés sont dans « photos ».
+Une sauvegarde automatique est faite à chaque démarrage dans « sauvegardes »
+(les 10 dernières sont gardées ; Outils > Sauvegardes pour en restaurer une).
+Pour sauvegarder : copie arbre.sqlite et le dossier photos, ou exporte un GEDZIP (.gdz)
+qui contient tout l'arbre et les fichiers en un seul fichier.
+Pour passer d'un PC à un Mac (ou l'inverse) : exporte un .gdz puis importe-le sur l'autre.
+
+======================================================================
+MISES À JOUR AUTOMATIQUES
+======================================================================
+Au démarrage (une fois par jour), l'application regarde s'il existe une nouvelle version.
+Si oui, une fenêtre montre les nouveautés : « Installer maintenant » télécharge la mise à jour,
+vérifie qu'elle est intacte, sauvegarde ton arbre, ferme l'application, la remplace et la relance.
+En cas de problème, l'ancienne version est remise en place.
+Tu peux aussi choisir « Plus tard », « Ignorer cette version », vérifier à la main
+(Outils > Rechercher une mise à jour) ou couper la vérification dans les Réglages.
+Tes données ne sont jamais touchées : elles sont rangées à part.
+
+======================================================================
+DÉSINSTALLER
+======================================================================
+Supprime le dossier de l'application, le raccourci (ou l'app dans ~/Applications)
+et, si tu veux tout effacer, le dossier des données indiqué ci-dessus.

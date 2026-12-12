@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Arbre généalogique</title>
+<style>
+  :root {
+    --bg: #f4f1ea; --panel: #fffdf9; --line: #e2dccf; --ink: #2b2a27; --muted: #77726a;
+    --accent: #2f5d50; --accent-soft: #e3ece8; --homme: #4a76a8; --femme: #b0657f;
+    --ok: #2f7d4f; --warn: #b7791f; --bad: #b23b3b; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.4 "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: var(--ink); background: var(--bg);
+         display: grid; grid-template-rows: auto 1fr auto; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--panel);
+           color: var(--ink); border-radius: 7px; padding: 6px 12px; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { filter: brightness(1.1); }
+  button.danger { color: var(--bad); }
+  button.small { padding: 3px 8px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { font: inherit; border: 1px solid var(--line); border-radius: 7px;
+    padding: 6px 8px; background: #fff; color: var(--ink); width: 100%; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; background: var(--panel);
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  header h1 span { color: var(--accent); }
+  .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+  .chip.off { background: #f3e5d0; color: var(--warn); }
+  .spacer { flex: 1; }
+
+  main { display: grid; grid-template-columns: 250px 1fr 390px; min-height: 0; }
+  aside, section { min-height: 0; overflow: auto; }
+  #left { border-right: 1px solid var(--line); background: var(--panel); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  #right { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; }
+  #center { position: relative; padding: 18px; }
+
+  .plist { display: flex; flex-direction: column; gap: 2px; }
+  .plist .item { padding: 7px 9px; border-radius: 7px; cursor: pointer; border-left: 3px solid transparent; }
+  .plist .item:hover { background: var(--bg); }
+  .plist .item.sel { background: var(--accent-soft); }
+  .plist .item.M { border-left-color: var(--homme); } .plist .item.F { border-left-color: var(--femme); }
+  .plist .n { font-weight: 600; } .plist .d { font-size: 12px; color: var(--muted); }
+  .count { font-size: 12px; color: var(--muted); }
+
+  /* Vue famille */
+  .fam { position: relative; display: flex; flex-direction: column; gap: 34px; align-items: center; min-width: max-content; padding: 0 10px 30px; }
+  .row { display: flex; gap: 14px; justify-content: center; align-items: flex-start; flex-wrap: nowrap; }
+  .row-label { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin-bottom: -26px; }
+  .gp-group { display: flex; gap: 10px; padding: 0 16px; }
+  .pbox { position: relative; width: 140px; min-height: 64px; background: var(--panel); border: 1px solid var(--line);
+          border-top: 4px solid #c9c2b4; border-radius: var(--radius); padding: 8px 10px; cursor: pointer;
+          box-shadow: 0 1px 2px rgba(0,0,0,.04); z-index: 1; }
+  .pbox:hover { box-shadow: 0 3px 10px rgba(0,0,0,.08); }
+  .pbox.M { border-top-color: var(--homme); } .pbox.F { border-top-color: var(--femme); }
+  .pbox.focus { width: 180px; border-width: 2px; border-color: var(--accent); border-top-width: 5px; box-shadow: 0 4px 16px rgba(47,93,80,.18); }
+  .pbox .nm { font-weight: 600; font-size: 13px; line-height: 1.2; }
+  .pbox .pr { font-size: 13px; }
+  .pbox .dt { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .pbox .badge { position: absolute; top: 6px; right: 6px; font-size: 10px; background: var(--accent-soft);
+                 color: var(--accent); padding: 1px 6px; border-radius: 99px; }
+  .pbox.ph { border-style: dashed; background: transparent; }
+  .pbox.hasphoto { padding-left: 52px; }
+  .pbox .av { position: absolute; left: 8px; top: 9px; width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
+  .pbox.focus.hasphoto { padding-left: 62px; } .pbox.focus .av { width: 46px; height: 46px; }
+  .pbox.hasphoto .badge { top: 52px; bottom: auto; left: 8px; right: auto; padding: 1px 4px; font-size: 9px; }
+  .pbox.focus.hasphoto .badge { top: 60px; left: 10px; }
+  .pbox .nm { padding-right: 4px; }
+  .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  .mcard { border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: #fff; font-size: 12px; }
+  .mcard.main { border-color: var(--accent); }
+  .mthumb { height: 80px; border-radius: 6px; background: var(--bg); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: zoom-in; color: var(--muted); font-weight: 600; }
+  .mthumb img { width: 100%; height: 100%; object-fit: cover; }
+  .mcard .mt { margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mcard .mb { display: flex; gap: 6px; flex-wrap: wrap; }
+  a.lnk { color: var(--accent); cursor: pointer; margin-left: 6px; font-size: 12px; } a.lnk.danger { color: var(--bad); }
+  .photo-row { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+  .photo-row .ph-img { width: 84px; height: 84px; border-radius: 12px; object-fit: cover; border: 1px solid var(--line); background: var(--bg); cursor: zoom-in; }
+  .photo-row .ph-empty { width: 84px; height: 84px; border-radius: 12px; border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; text-align: center; }
+  .photo-row .btns { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .pbox.empty { border-style: dashed; border-top-width: 1px; background: transparent; color: var(--muted);
+                display: flex; align-items: center; justify-content: center; text-align: center; min-height: 64px; }
+  .pbox.empty:hover { color: var(--accent); border-color: var(--accent); }
+  svg.links { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: visible; }
+  svg.links path { fill: none; stroke: #bdb5a5; stroke-width: 1.5; }
+  svg.links path.union { stroke-dasharray: 4 4; stroke: var(--femme); opacity: .6; }
+
+  .welcome { max-width: 560px; margin: 50px auto; text-align: center; color: var(--muted); }
+  .welcome h2 { color: var(--ink); font-weight: 600; }
+
+  .banner { background: #fff7e8; border: 1px solid #f0d9a8; border-radius: var(--radius); padding: 14px 16px; margin: 0 auto 18px; max-width: 760px; }
+  .banner h3 { margin: 0 0 6px; font-size: 15px; }
+  .banner p { margin: 4px 0 10px; color: #6b5a3a; }
+  .bar { height: 8px; background: #efe5d1; border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .5s; }
+  .bar.indet > div { width: 30%; animation: indet 1.4s infinite ease-in-out; }
+  @keyframes indet { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+
+  /* Panneau droit */
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; padding: 11px 4px; white-space: nowrap; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .tabs .num { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 11px; }
+  .pane { padding: 16px; overflow: auto; flex: 1; }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .form .full { grid-column: 1 / -1; }
+  .form label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .src { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); margin-left: 4px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  h4 { margin: 20px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .rel { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--bg); }
+  .rel .who { flex: 1; cursor: pointer; } .rel .who:hover { color: var(--accent); }
+  .rel .lab { width: 92px; color: var(--muted); font-size: 12px; }
+
+  .ac { position: relative; }
+  .ac-list { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; background: #fff; border: 1px solid var(--line);
+             border-radius: 7px; box-shadow: 0 6px 18px rgba(0,0,0,.1); max-height: 220px; overflow: auto; }
+  .ac-list div { padding: 6px 9px; cursor: pointer; } .ac-list div:hover, .ac-list div.hi { background: var(--accent-soft); }
+
+  /* Propositions */
+  .psec { margin-bottom: 18px; }
+  .psec > .ph { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .psec > .ph h4 { margin: 0; }
+  .note { font-size: 12px; color: var(--muted); background: var(--bg); padding: 7px 10px; border-radius: 7px; margin-bottom: 8px; }
+  .card { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+  .card.later { opacity: .6; }
+  .card .top { display: flex; align-items: center; gap: 10px; }
+  .card .who { flex: 1; font-weight: 600; }
+  .score { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; color: #fff; }
+  .s-hi { background: var(--ok); } .s-mid { background: var(--warn); } .s-lo { background: #9a948a; }
+  .card .facts { font-size: 13px; margin: 4px 0; color: #4b4842; }
+  .why { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 8px; }
+  .why span { font-size: 11px; background: var(--bg); color: #5d584f; padding: 1px 7px; border-radius: 99px; }
+  .card .btns { display: flex; gap: 6px; }
+  .card .btns .acc { color: var(--ok); } .card .btns .rej { color: var(--bad); }
+  .loading { color: var(--muted); font-style: italic; padding: 6px 0; }
+  .src-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 9px 12px; margin-bottom: 7px; background: #fff; }
+  .src-card.dim { opacity: .7; }
+  .src-card .t { font-weight: 600; } .src-card .d { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+  .src-card .btns { display: flex; gap: 6px; }
+  .hit { padding: 6px 0; border-bottom: 1px solid var(--bg); }
+  .hit a { color: var(--accent); cursor: pointer; text-decoration: none; font-weight: 600; }
+  .hit .d { font-size: 12px; color: var(--muted); }
+  .bars { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+  .bars .b { display: grid; grid-template-columns: 44px 1fr 70px; align-items: center; gap: 8px; font-size: 12px; }
+  .bars .b > div { height: 10px; border-radius: 5px; background: var(--accent); opacity: .75; }
+  .bars .b > span:last-child { color: var(--muted); text-align: right; }
+
+  /* Fenêtres */
+  .modal-bg { position: fixed; inset: 0; background: rgba(30,28,24,.35); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .modal { background: var(--panel); border-radius: 12px; width: 520px; max-width: 94vw; max-height: 90vh; overflow: auto; padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  .modal h3 { margin: 0 0 12px; }
+  .toast { position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%); background: #2b2a27; color: #fff; padding: 9px 16px; border-radius: 8px; z-index: 60; max-width: 80vw; }
+  .toast.err { background: var(--bad); }
+  footer { font-size: 12px; color: var(--muted); padding: 6px 18px; border-top: 1px solid var(--line); background: var(--panel); display: flex; gap: 10px; }
+  .hidden { display: none !important; }
+  #sourcesPage { grid-column: 1 / -1; overflow: auto; padding: 22px 28px 40px; }
+  body.view-sources #left, body.view-sources #center, body.view-sources #right { display: none; }
+  body:not(.view-sources) #sourcesPage { display: none; }
+  #btnSources.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .sp-wrap { max-width: 1100px; margin: 0 auto; }
+  .sp-wrap h2 { margin: 0 0 4px; font-size: 20px; }
+  .sp-wrap h3 { margin: 28px 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+  .sp-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .sp-card .top { display: flex; align-items: center; gap: 8px; }
+  .sp-card .top b { flex: 1; font-size: 14px; }
+  .sp-card .meta { font-size: 12px; color: var(--muted); }
+  .sp-card .act { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; align-items: center; }
+  .pill { font-size: 11px; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+  .pill.ok { background: #e1f1e7; color: var(--ok); } .pill.off { background: #f3e5d0; color: var(--warn); }
+  .pill.err { background: #f6dede; color: var(--bad); } .pill.na { background: var(--bg); color: var(--muted); }
+  .switch { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+  .switch input { width: auto; }
+  table.deps { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  table.deps th, table.deps td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--bg); font-size: 13px; vertical-align: top; }
+  table.deps th { background: #f3f0e9; font-weight: 600; }
+  table.deps a { color: var(--accent); cursor: pointer; }
+  .menu { position: relative; }
+  .menu-list { display: none; position: absolute; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid var(--line);
+    border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.12); min-width: 210px; padding: 4px; z-index: 50; }
+  .menu.open .menu-list { display: block; }
+  .menu-list a { display: block; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  .menu-list a:hover { background: var(--bg); }
+  .menu-list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+  #btnUndo { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Arbre <span>généalogique</span></h1>
+  <span id="chip" class="chip off">Base INSEE…</span>
+  <div class="spacer"></div>
+  <button id="btnUndo" disabled>↶ Annuler</button>
+  <button id="btnCarte">Carte</button>
+  <button id="btnEventail">Éventail</button>
+  <div class="menu"><button id="btnOutils">Outils ▾</button>
+    <div class="menu-list" id="menuOutils">
+      <a data-act="stats">Statistiques</a><a data-act="coherence">Contrôle de cohérence</a>
+      <a data-act="parente">Calcul de parenté</a><hr>
+      <a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
+    </div></div>
+  <button id="btnPrint">Imprimer / Exporter</button>
+  <button id="btnSources">Sources</button>
+  <button id="btnSettings">Réglages</button>
+</header>
+
+<main>
+  <aside id="left">
+    <input id="search" placeholder="Rechercher dans l'arbre…">
+    <button class="primary" id="btnNew">+ Nouvelle personne</button>
+    <button id="btnImport">Importer un GEDCOM</button>
+    <div class="count" id="count"></div>
+    <div class="plist" id="plist"></div>
+  </aside>
+
+  <section id="center">
+    <div id="installBanner" class="banner hidden"></div>
+    <div id="family"></div>
+  </section>
+
+  <aside id="right">
+    <div class="tabs">
+      <button id="tabFiche" class="on">Fiche</button>
+      <button id="tabProps">Propositions<span id="propNum" class="num hidden"></span></button>
+      <button id="tabSrc">Sources</button>
+    </div>
+    <div class="pane" id="paneFiche"></div>
+    <div class="pane hidden" id="paneProps"></div>
+    <div class="pane hidden" id="paneSrc"></div>
+  </aside>
+  <section id="sourcesPage"></section>
+</main>
+
+<footer>
+  <span>Créé par Aurélien Lefebvre</span><span>·</span>
+  <span>Données : INSEE (décès, noms, prénoms), data.gouv.fr, Open Archives, BnF Gallica, Wikidata</span>
+</footer>
+
+<div id="modalRoot"></div>
+
+<script>
+// ---------------------------------------------------------------- pont Python
+const call = async (name, ...args) => {
+  let res;
+  if (window.pywebview && window.pywebview.api) {
+    res = await window.pywebview.api[name](...args);
+  } else {
+    const r = await fetch('/api/' + name, { method: 'POST', body: JSON.stringify(args) });
+    res = await r.json();
+  }
+  if (!res || !res.ok) throw new Error(res ? res.error : 'Erreur inconnue');
+  return res.data;
+};
+
+// ---------------------------------------------------------------- état
+const S = { status: null, current: null, detail: null, tab: 'fiche', props: {}, propsFor: null };
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KIND_LABEL = { identite: 'Est-ce cette personne ?', pere: 'Père possible', fratrie: 'Frères et sœurs possibles', enfants: 'Enfants possibles' };
+const REL_LABEL = { pere: 'le père', mere: 'la mère', conjoint: 'un conjoint', enfant: 'un enfant', frere_soeur: 'un frère ou une sœur' };
+const REL_SHORT = { pere: 'père', mere: 'mère', conjoint: 'conjoint', enfant: 'enfant', frere_soeur: 'frère / sœur' };
+
+function toast(msg, err = false) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (err ? ' err' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), err ? 6000 : 2500);
+}
+async function guard(fn) { try { return await fn(); } catch (e) { toast(e.message, true); } }
+
+// ---------------------------------------------------------------- statut / installation
+let pollTimer = null;
+async function refreshStatus() {
+  S.status = await call('status');
+  const st = S.status.insee;
+  const chip = $('#chip');
+  if (st.phase === 'ready') {
+    chip.className = 'chip';
+    chip.textContent = `Base INSEE : ${Number(st.rows).toLocaleString('fr-FR')} décès (importée le ${st.imported})`;
+  } else {
+    chip.className = 'chip off';
+    chip.textContent = { absent: 'Base INSEE non installée', download: 'Téléchargement…', build: 'Préparation…', error: 'Erreur base INSEE' }[st.phase] || st.phase;
+  }
+  renderBanner(st);
+  const busy = st.phase === 'download' || st.phase === 'build';
+  if (busy && !pollTimer) pollTimer = setInterval(refreshStatus, 1000);
+  if (!busy && pollTimer) {
+    clearInterval(pollTimer); pollTimer = null;
+    if (st.phase === 'ready') { toast('Base INSEE prête'); S.props = {}; loadProps(); }
+  }
+}
+
+function renderBanner(st) {
+  const b = $('#installBanner');
+  if (st.phase === 'ready') { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+  if (st.phase === 'download' || st.phase === 'build') {
+    const pct = st.progress != null ? Math.round(st.progress * 100) : null;
+    b.innerHTML = `<h3>${st.phase === 'download' ? 'Téléchargement du fichier INSEE' : 'Préparation de la base'}</h3>
+      <p>${esc(st.message)}${pct != null ? ' — ' + pct + ' %' : ''}</p>
+      <div class="bar ${pct == null ? 'indet' : ''}"><div style="width:${pct ?? 30}%"></div></div>
+      <p style="margin-top:10px">Tu peux continuer à saisir ton arbre pendant ce temps.</p>`;
+    return;
+  }
+  b.innerHTML = `<h3>Installer la base des décès INSEE</h3>
+    <p>Pour recevoir des propositions, l'appli télécharge une fois le fichier des personnes décédées
+    (≈ 665 Mo, 26 millions de décès depuis 1970) depuis data.gouv.fr, puis le prépare sur ton PC (≈ 2 Go, quelques minutes).
+    Tout reste ensuite en local et fonctionne hors ligne.</p>
+    ${st.phase === 'error' ? `<p style="color:var(--bad)">${esc(st.message)}</p>` : ''}
+    <div class="actions" style="margin-top:0">
+      <button class="primary" id="btnInstall">Télécharger et préparer</button>
+      <button id="btnInstallFile">Utiliser un fichier .parquet déjà téléchargé</button>
+    </div>`;
+  $('#btnInstall').onclick = () => guard(async () => { await call('install_insee'); refreshStatus(); });
+  $('#btnInstallFile').onclick = () => guard(async () => { const r = await call('install_from_file'); if (r) refreshStatus(); });
+}
+
+// ---------------------------------------------------------------- liste
+async function refreshList() {
+  const q = $('#search').value;
+  const list = await call('list_persons', q);
+  $('#count').textContent = `${S.status ? S.status.personnes : list.length} personne(s) dans l'arbre`;
+  $('#plist').innerHTML = list.map(p => `
+    <div class="item ${p.sexe} ${p.id === S.current ? 'sel' : ''}" data-id="${p.id}">
+      <div class="n">${esc(p.nom)} ${esc(p.prenoms) || (p.placeholder ? '<i>(à identifier)</i>' : '')}</div>
+      <div class="d">${[p.dates, p.lieu].filter(Boolean).map(esc).join(' · ')}</div>
+    </div>`).join('') || '<div class="count">Aucune personne.</div>';
+  $('#plist').querySelectorAll('.item').forEach(el => el.onclick = () => focusPerson(+el.dataset.id));
+}
+
+// ---------------------------------------------------------------- vue famille
+function box(p, opts = {}) {
+  if (!p) {
+    if (!opts.add) return '<div class="pbox empty" style="visibility:hidden"></div>';
+    return `<div class="pbox empty" data-add="${opts.add}" data-of="${opts.of}" ${opts.id ? `id="${opts.id}"` : ''}>+ ${esc(opts.label)}</div>`;
+  }
+  const name = p.prenoms || (p.placeholder ? '(à identifier)' : '');
+  return `<div class="pbox ${p.sexe} ${opts.focus ? 'focus' : ''} ${p.placeholder ? 'ph' : ''} ${p.photo ? 'hasphoto' : ''}" data-id="${p.id}" ${opts.id ? `id="${opts.id}"` : ''}>
+      ${p.photo ? `<img class="av" src="${p.photo}" alt="">` : ''}
+      ${p.insee ? '<span class="badge">INSEE</span>' : ''}
+      <div class="nm">${esc(p.nom)}</div><div class="pr">${esc(name)}</div>
+      <div class="dt">${esc(p.dates)}${p.lieu ? '<br>' + esc(p.lieu) : ''}</div>
+    </div>`;
+}
+
+function renderFamily() {
+  const f = $('#family');
+  const d = S.detail;
+  if (!d) {
+    f.innerHTML = `<div class="welcome"><h2>Commence ton arbre</h2>
+      <p>Ajoute une première personne (toi, un parent ou un grand-parent) avec ce que tu sais :
+      nom, prénom, une date ou une commune. L'appli te proposera ensuite les correspondances
+      trouvées dans les décès INSEE, puis des parents, frères et sœurs et enfants possibles.</p>
+      <button class="primary" onclick="openPersonModal()">+ Ajouter une première personne</button>
+      <p>ou reprends un arbre existant (Geneanet, Heredis, Ancestry…) :</p>
+      <button onclick="openImport()">Importer un fichier GEDCOM ou GEDZIP</button></div>`;
+    return;
+  }
+  const me = { ...summaryFromFiche(d.fiche) };
+  const gp = d.grands_parents;
+  const conj = d.conjoints, enf = d.enfants, fr = d.freres_soeurs;
+  f.innerHTML = `<div class="fam" id="fam">
+    <div class="row-label ${d.pere || d.mere ? '' : 'hidden'}">Grands-parents</div>
+    <div class="row ${d.pere || d.mere ? '' : 'hidden'}">
+      <div class="gp-group">${d.pere ? box(gp.pere[0], { add: 'pere', of: d.pere.id, label: 'Père', id: 'gpp1' }) + box(gp.pere[1], { add: 'mere', of: d.pere.id, label: 'Mère', id: 'gpp2' }) : box(null) + box(null)}</div>
+      <div class="gp-group">${d.mere ? box(gp.mere[0], { add: 'pere', of: d.mere.id, label: 'Père', id: 'gpm1' }) + box(gp.mere[1], { add: 'mere', of: d.mere.id, label: 'Mère', id: 'gpm2' }) : box(null) + box(null)}</div>
+    </div>
+    <div class="row-label">Parents</div>
+    <div class="row" style="gap:60px">
+      ${box(d.pere, { add: 'pere', of: me.id, label: 'Ajouter le père', id: 'bpere' })}
+      ${box(d.mere, { add: 'mere', of: me.id, label: 'Ajouter la mère', id: 'bmere' })}
+    </div>
+    <div class="row-label">Fratrie · personne · conjoints</div>
+    <div class="row">
+      ${fr.map((s, i) => box(s, { id: 'bsib' + i })).join('')}
+      ${box(null, { add: 'frere_soeur', of: me.id, label: 'Frère / sœur', id: 'bsibAdd' })}
+      ${box(me, { focus: true, id: 'bme' })}
+      ${conj.map((s, i) => box(s, { id: 'bconj' + i })).join('')}
+      ${box(null, { add: 'conjoint', of: me.id, label: 'Conjoint', id: 'bconjAdd' })}
+    </div>
+    <div class="row-label">Enfants</div>
+    <div class="row">
+      ${enf.map((s, i) => box(s, { id: 'benf' + i })).join('')}
+      ${box(null, { add: 'enfant', of: me.id, label: 'Enfant', id: 'benfAdd' })}
+    </div>
+    <svg class="links" id="links"></svg>
+  </div>`;
+  f.querySelectorAll('.pbox[data-id]').forEach(el => el.onclick = () => focusPerson(+el.dataset.id));
+  f.querySelectorAll('.pbox[data-add]').forEach(el => el.onclick = () => openRelModal(+el.dataset.of, el.dataset.add));
+  requestAnimationFrame(() => {
+    drawLinks();
+    const me = document.getElementById('bme');
+    if (me) me.scrollIntoView({ inline: 'center', block: 'nearest' });
+  });
+}
+
+function summaryFromFiche(p) {
+  const yn = (p.naiss_date || '').slice(0, 4), yd = (p.deces_date || '').slice(0, 4);
+  return { id: p.id, nom: p.nom, prenoms: p.prenoms, sexe: p.sexe, placeholder: !!p.placeholder,
+           insee: !!p.insee_key, dates: (yn || yd) ? `${yn || '?'} – ${yd}` : '', lieu: p.naiss_lieu || p.deces_lieu,
+           photo: p.photo_url || null };
+}
+
+function drawLinks() {
+  const fam = $('#fam'), svg = $('#links');
+  if (!fam || !svg) return;
+  const base = fam.getBoundingClientRect();
+  const pt = (id, where) => {
+    const el = document.getElementById(id);
+    if (!el || el.style.visibility === 'hidden') return null;
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2 - base.left;
+    if (where === 'top') return [x, r.top - base.top];
+    if (where === 'bottom') return [x, r.bottom - base.top];
+    return [where === 'left' ? r.left - base.left : r.right - base.left, r.top + r.height / 2 - base.top];
+  };
+  const paths = [];
+  const elbow = (a, b) => {
+    if (!a || !b) return;
+    const my = (a[1] + b[1]) / 2;
+    paths.push(`<path d="M${a[0]},${a[1]} V${my} H${b[0]} V${b[1]}"/>`);
+  };
+  const d = S.detail;
+  // grands-parents → parents
+  ['gpp1', 'gpp2'].forEach(id => d.pere && elbow(pt(id, 'bottom'), pt('bpere', 'top')));
+  ['gpm1', 'gpm2'].forEach(id => d.mere && elbow(pt(id, 'bottom'), pt('bmere', 'top')));
+  // parents → personne et fratrie
+  const kids = ['bme', ...d.freres_soeurs.map((_, i) => 'bsib' + i)];
+  kids.forEach(k => {
+    if (d.pere) elbow(pt('bpere', 'bottom'), pt(k, 'top'));
+    if (d.mere) elbow(pt('bmere', 'bottom'), pt(k, 'top'));
+  });
+  // personne → enfants
+  d.enfants.forEach((_, i) => elbow(pt('bme', 'bottom'), pt('benf' + i, 'top')));
+  // unions
+  d.conjoints.forEach((_, i) => {
+    const a = pt('bme', 'right'), b = pt('bconj' + i, 'left');
+    if (a && b) paths.push(`<path class="union" d="M${a[0]},${a[1]} H${b[0]}"/>`);
+  });
+  svg.setAttribute('width', fam.scrollWidth);
+  svg.setAttribute('height', fam.scrollHeight);
+  svg.innerHTML = paths.join('');
+}
+window.addEventListener('resize', () => requestAnimationFrame(drawLinks));
+
+// ---------------------------------------------------------------- fiche
+const FORM_FIELDS = [
+  ['nom', 'Nom de naissance', 'text'], ['prenoms', 'Prénoms', 'text'],
+  ['sexe', 'Sexe', 'sexe'], ['_', '', 'blank'],
+  ['naiss_date', 'Date de naissance', 'date'], ['naiss_lieu', 'Lieu de naissance', 'lieu'],
+  ['deces_date', 'Date de décès', 'date'], ['deces_lieu', 'Lieu de décès', 'lieu'],
+  ['notes', 'Notes', 'notes'],
+];
+const FULL_FIELDS = [
+  ['#', 'Identité'],
+  ['nom', 'Nom de naissance', 'text'], ['nom_usage', "Nom d'usage (marital…)", 'text'],
+  ['prenoms', 'Prénoms', 'text'], ['autres_prenoms', 'Autres prénoms ou variantes', 'text'],
+  ['surnom', 'Surnom', 'text'], ['sexe', 'Sexe', 'sexe'],
+  ['#', 'Naissance et baptême'],
+  ['naiss_date', 'Date de naissance', 'date'], ['naiss_lieu', 'Lieu de naissance', 'lieu'],
+  ['bapt_date', 'Date du baptême', 'date'], ['bapt_lieu', 'Lieu du baptême', 'lieu'],
+  ['#', 'Décès et inhumation'],
+  ['deces_date', 'Date de décès', 'date'], ['deces_lieu', 'Lieu de décès', 'lieu'],
+  ['inhum_date', "Date d'inhumation", 'date'], ['inhum_lieu', "Lieu d'inhumation", 'lieu'],
+  ['#', 'Notes'],
+  ['notes', '', 'notes'],
+];
+const ALL_FIELD_DEFS = FULL_FIELDS.filter(f => f[0] !== '#' && f[0] !== '_');
+const CHAMPS = { general: 'Général', identite: 'Nom et prénoms', naissance: 'Naissance', bapteme: 'Baptême', mariage: 'Mariage', divorce: 'Divorce', deces: 'Décès', inhumation: 'Inhumation', profession: 'Profession', domicile: 'Domicile' };
+const DATE_PH = 'ex. 03/05/1921, 05/1921, 1921';
+
+function fieldHtml([f, label, type], p, prefix, tag) {
+  const val = type === 'date' ? (p[f + '_aff'] ?? p[f] ?? '') : (p[f] ?? '');
+  if (type === 'blank') return '<div></div>';
+  if (type === 'sexe') return `<div><label>${label}${tag(f)}</label><select id="${prefix}_sexe">
+      <option value="" ${!val ? 'selected' : ''}>Inconnu</option>
+      <option value="M" ${val === 'M' ? 'selected' : ''}>Homme</option>
+      <option value="F" ${val === 'F' ? 'selected' : ''}>Femme</option></select></div>`;
+  if (type === 'notes') return `<div class="full">${label ? `<label>${label}</label>` : ''}<textarea id="${prefix}_${f}" rows="3">${esc(val)}</textarea></div>`;
+  if (type === 'lieu') {
+    const code = p[f.replace('_lieu', '_code')] || '';
+    return `<div class="ac"><label>${label}${tag(f)}</label>
+      <input id="${prefix}_${f}" data-lieu="1" value="${esc(val)}" data-code="${esc(code)}" placeholder="Commune" autocomplete="off"></div>`;
+  }
+  return `<div><label>${label}${tag(f)}</label><input id="${prefix}_${f}" value="${esc(val)}" placeholder="${type === 'date' ? DATE_PH : ''}"></div>`;
+}
+
+function formHtml(p = {}, prefix = 'f', full = false) {
+  const src = p.sources || {};
+  const tag = (f) => src[f] === 'INSEE' ? '<span class="src">INSEE</span>' : (src[f] === 'GEDCOM' ? '<span class="src">GEDCOM</span>' : '');
+  if (!full) return `<div class="form">${FORM_FIELDS.map(d => fieldHtml(d, p, prefix, tag)).join('')}</div>`;
+  let html = '', open = false;
+  FULL_FIELDS.forEach(d => {
+    if (d[0] === '#') { if (open) html += '</div>'; html += `<h4>${d[1]}</h4><div class="form">`; open = true; return; }
+    html += fieldHtml(d, p, prefix, tag);
+  });
+  return html + (open ? '</div>' : '');
+}
+
+function readForm(prefix = 'f') {
+  const out = {};
+  ALL_FIELD_DEFS.forEach(([f, , type]) => {
+    const el = document.getElementById(`${prefix}_${f}`);
+    if (!el) return;
+    out[f] = el.value.trim();
+    if (type === 'lieu') out[f.replace('_lieu', '_code')] = el.dataset.code || '';
+  });
+  return out;
+}
+
+function bindCommunes(root) {
+  root.querySelectorAll('input[data-lieu]').forEach(input => {
+    let list = null, timer = null, items = [], hi = -1;
+    const close = () => { if (list) { list.remove(); list = null; } hi = -1; };
+    const pick = (c) => { input.value = c.label; input.dataset.code = c.code; close(); };
+    input.addEventListener('input', () => {
+      input.dataset.code = '';
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (!S.status || S.status.insee.phase !== 'ready') return;
+        items = await call('search_communes', input.value).catch(() => []);
+        close();
+        if (!items.length) return;
+        list = document.createElement('div');
+        list.className = 'ac-list';
+        list.innerHTML = items.map((c, i) => `<div data-i="${i}">${esc(c.label)}</div>`).join('');
+        list.querySelectorAll('div').forEach(el => el.onmousedown = (e) => { e.preventDefault(); pick(items[+el.dataset.i]); });
+        input.parentElement.appendChild(list);
+      }, 180);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (!list) return;
+      const els = list.querySelectorAll('div');
+      if (e.key === 'ArrowDown') { hi = Math.min(hi + 1, els.length - 1); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { hi = Math.max(hi - 1, 0); e.preventDefault(); }
+      else if (e.key === 'Enter' && hi >= 0) { pick(items[hi]); e.preventDefault(); return; }
+      else if (e.key === 'Escape') { close(); return; }
+      els.forEach((el, i) => el.classList.toggle('hi', i === hi));
+    });
+    input.addEventListener('blur', () => setTimeout(close, 150));
+  });
+}
+
+const lieuInput = (id, label, val, code) => `<div class="ac"><label>${label}</label><input id="${id}" data-lieu="1" value="${esc(val || '')}" data-code="${esc(code || '')}" placeholder="Commune" autocomplete="off"></div>`;
+const dateInput = (id, label, val) => `<div><label>${label}</label><input id="${id}" value="${esc(val || '')}" placeholder="${DATE_PH}"></div>`;
+const when = (a, b) => a && b ? `${a} → ${b}` : a ? `depuis ${a}` : b ? `jusqu'en ${b}` : '';
+
+function pickFile(accept, onFile) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = accept; inp.className = 'hidden';
+  inp.onchange = () => {
+    const file = inp.files[0]; if (!file) return;
+    const rd = new FileReader();
+    rd.onload = () => onFile(rd.result.split(',')[1], '.' + (file.name.split('.').pop() || 'jpg').toLowerCase(), file.name.replace(/\.[^.]+$/, ''));
+    rd.readAsDataURL(file);
+  };
+  document.body.appendChild(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
+}
+
+function renderFiche() {
+  const pane = $('#paneFiche');
+  const d = S.detail;
+  if (!d) { pane.innerHTML = '<div class="count">Sélectionne ou ajoute une personne.</div>'; return; }
+  const p = d.fiche;
+  const relRow = (lab, s, rel) => s ? `<div class="rel"><span class="lab">${lab}</span>
+      <span class="who" data-id="${s.id}">${esc(s.prenoms || '(à identifier)')} ${esc(s.nom)} <span class="count">${esc(s.dates)}</span></span>
+      <button class="small" data-unlink="${rel}" data-other="${s.id}" title="Retirer ce lien">Délier</button></div>` : '';
+  const evs = (t) => d.evenements.filter(e => e.type === t);
+  const evRow = (e) => `<div class="rel"><span class="who" style="cursor:default"><b>${esc(e.valeur || (e.type === 'domicile' ? 'Domicile' : 'Profession'))}</b>
+      <span class="count">${esc([when(e.date_debut_aff, e.date_fin_aff), e.lieu].filter(Boolean).join(' · '))}</span></span>
+      <button class="small" data-ev="${e.id}">Modifier</button></div>`;
+  const unionRow = (u) => {
+    const c = u.conjoint;
+    const mar = [u.mariage_date_aff, u.mariage_lieu].filter(Boolean).join(' à ');
+    const div = [u.divorce_date_aff, u.divorce_lieu].filter(Boolean).join(' à ');
+    return `<div class="rel"><span class="who" data-id="${c.id}">× ${esc(c.prenoms)} ${esc(c.nom)}
+      <span class="count">${mar ? 'mariage ' + esc(mar) : 'mariage non renseigné'}${div ? ' · divorce ' + esc(div) : ''}</span></span>
+      <button class="small" data-union="${c.id}">Modifier</button></div>`;
+  };
+  const docName = (id) => { const m = d.medias.find(x => x.id === id); return m ? m.titre : ''; };
+  const citRow = (c) => `<div class="rel"><span class="lab">${esc(CHAMPS[c.champ] || c.champ)}</span>
+      <span class="who" style="cursor:default">${esc(c.titre || 'Source')}${c.cote ? ` <span class="count">· cote ${esc(c.cote)}</span>` : ''}
+      ${c.url ? `<a class="lnk" data-url="${esc(c.url)}">lien</a>` : ''}${c.media_id ? `<a class="lnk" data-media="${c.media_id}">${esc(docName(c.media_id) || 'document')}</a>` : ''}</span>
+      <button class="small" data-cit="${c.id}">Modifier</button></div>`;
+  const mediaCard = (m) => `<div class="mcard ${m.principal ? 'main' : ''}">
+      <div class="mthumb" data-media="${m.id}">${m.thumb ? `<img src="${m.thumb}" alt="">` : `<span>${m.image ? 'IMG' : 'PDF'}</span>`}</div>
+      <div class="mt">${esc(m.titre || (m.type === 'photo' ? 'Photo' : 'Document'))}</div>
+      <div class="mb">${m.principal ? '<span class="count">photo principale</span>' : (m.image && m.type === 'photo' ? `<a class="lnk" data-main="${m.id}">mettre en principale</a>` : '')}
+        <a class="lnk" data-medit="${m.id}">modifier</a><a class="lnk danger" data-mdel="${m.id}">suppr.</a></div></div>`;
+  pane.innerHTML = `
+    ${p.placeholder ? '<div class="note">Personne « à identifier » créée pour relier une fratrie. Complète-la ou accepte un père proposé.</div>' : ''}
+    <div class="photo-row">
+      ${p.photo_url ? `<img class="ph-img" id="phImg" src="${p.photo_url}" alt="Photo">` : '<div class="ph-empty">Pas de photo</div>'}
+      <div class="btns"><button class="small" id="btnPhoto">${p.photo_url ? 'Changer la photo' : 'Ajouter une photo'}</button>
+        ${p.photo_url ? '<button class="small" id="btnPhotoDel">Ne plus l\'afficher</button>' : ''}</div>
+    </div>
+    ${formHtml(p, 'f', true)}
+    <div class="actions">
+      <button class="primary" id="btnSave">Enregistrer</button>
+      ${p.insee_key ? '<button id="btnUnlinkInsee" title="Retire le lien avec l\'enregistrement INSEE (les champs restent)">Délier de l\'INSEE</button>' : ''}
+      <div class="spacer"></div>
+      <button class="danger" id="btnDelete">Supprimer</button>
+    </div>
+    <h4>Unions</h4>
+    ${d.unions.map(unionRow).join('') || '<div class="count">Aucun conjoint. Ajoute-le dans Relations ci-dessous.</div>'}
+    <h4>Professions</h4>
+    ${evs('profession').map(evRow).join('') || '<div class="count">Aucune.</div>'}
+    <div class="actions" style="margin-top:6px"><button class="small" data-evadd="profession">+ profession</button></div>
+    <h4>Domiciles</h4>
+    ${evs('domicile').map(evRow).join('') || '<div class="count">Aucun.</div>'}
+    <div class="actions" style="margin-top:6px"><button class="small" data-evadd="domicile">+ domicile</button></div>
+    <h4>Sources</h4>
+    ${d.citations.map(citRow).join('') || '<div class="count">Aucune source détaillée.</div>'}
+    <div class="actions" style="margin-top:6px"><button class="small" data-citadd="1">+ source</button></div>
+    <h4>Photos et documents</h4>
+    <div class="mgrid">${d.medias.map(mediaCard).join('') || '<div class="count">Aucun.</div>'}</div>
+    <div class="actions" style="margin-top:6px"><button class="small" data-madd="photo">+ photo</button><button class="small" data-madd="document">+ document (acte scanné, PDF…)</button></div>
+    <h4>Relations</h4>
+    ${relRow('Père', d.pere, 'pere')}${relRow('Mère', d.mere, 'mere')}
+    ${d.conjoints.map(s => relRow('Conjoint', s, 'conjoint')).join('')}
+    ${d.freres_soeurs.map(s => relRow('Fratrie', s, 'frere_soeur')).join('')}
+    ${d.enfants.map(s => relRow('Enfant', s, 'enfant')).join('')}
+    <div class="actions">
+      ${['pere', 'mere', 'conjoint', 'enfant', 'frere_soeur'].map(r => `<button class="small" data-addrel="${r}">+ ${REL_SHORT[r]}</button>`).join('')}
+      <button class="small" id="btnParente">Lien de parenté avec…</button>
+    </div>`;
+  bindCommunes(pane);
+  const reload = () => focusPerson(p.id, false);
+  $('#btnSave').onclick = () => guard(async () => {
+    await call('save_person', { id: p.id, ...readForm('f') });
+    toast('Fiche enregistrée');
+    S.props = {}; await focusPerson(p.id);
+  });
+  $('#btnDelete').onclick = () => confirmBox(`Supprimer ${p.prenoms} ${p.nom} de l'arbre ?`, async () => {
+    await call('delete_person', p.id); S.current = null; S.detail = null; await refreshAll();
+  });
+  $('#btnPhoto').onclick = () => guard(async () => {
+    if (window.pywebview && window.pywebview.api) {
+      const r = await call('set_photo', p.id);
+      if (!r.cancelled) { toast('Photo ajoutée'); reload(); }
+    } else pickFile('image/*', (b64, ext) => guard(async () => { await call('set_photo', p.id, b64, ext); toast('Photo ajoutée'); reload(); }));
+  });
+  const pd = $('#btnPhotoDel');
+  if (pd) pd.onclick = () => guard(async () => { await call('remove_photo', p.id); reload(); });
+  const pi = $('#phImg');
+  if (pi) pi.onclick = () => guard(async () => {
+    const url = await call('photo_full', p.id);
+    modal(`<img src="${url}" style="max-width:100%;max-height:75vh;display:block;margin:auto;border-radius:8px">
+      <div class="actions"><button onclick="closeModal()">Fermer</button></div>`);
+  });
+  const ul = $('#btnUnlinkInsee');
+  if (ul) ul.onclick = () => guard(async () => { await call('unlink_insee', p.id); S.props = {}; focusPerson(p.id); });
+  pane.querySelectorAll('.who[data-id]').forEach(el => el.onclick = () => focusPerson(+el.dataset.id));
+  pane.querySelectorAll('[data-unlink]').forEach(el => el.onclick = () => guard(async () => {
+    await call('unlink', p.id, el.dataset.unlink, +el.dataset.other); S.props = {}; focusPerson(p.id);
+  }));
+  $('#btnParente').onclick = () => openParente(p.id);
+  pane.querySelectorAll('[data-addrel]').forEach(el => el.onclick = () => openRelModal(p.id, el.dataset.addrel));
+  pane.querySelectorAll('[data-union]').forEach(el => el.onclick = (e) => { e.stopPropagation(); openUnionModal(p, d.unions.find(u => u.conjoint.id === +el.dataset.union)); });
+  pane.querySelectorAll('[data-ev]').forEach(el => el.onclick = () => openEventModal(p, d.evenements.find(x => x.id === +el.dataset.ev)));
+  pane.querySelectorAll('[data-evadd]').forEach(el => el.onclick = () => openEventModal(p, { type: el.dataset.evadd }));
+  pane.querySelectorAll('[data-cit]').forEach(el => el.onclick = () => openCitationModal(p, d, d.citations.find(x => x.id === +el.dataset.cit)));
+  pane.querySelectorAll('[data-citadd]').forEach(el => el.onclick = () => openCitationModal(p, d, {}));
+  pane.querySelectorAll('[data-url]').forEach(el => el.onclick = () => openUrl(el.dataset.url));
+  pane.querySelectorAll('[data-media]').forEach(el => el.onclick = () => openMedia(+el.dataset.media));
+  pane.querySelectorAll('[data-main]').forEach(el => el.onclick = () => guard(async () => { await call('set_main_photo', +el.dataset.main); reload(); }));
+  pane.querySelectorAll('[data-mdel]').forEach(el => el.onclick = () => confirmBox('Supprimer ce document de la fiche ?', async () => { await call('delete_media', +el.dataset.mdel); reload(); }));
+  pane.querySelectorAll('[data-medit]').forEach(el => el.onclick = () => openMediaModal(d.medias.find(x => x.id === +el.dataset.medit)));
+  pane.querySelectorAll('[data-madd]').forEach(el => el.onclick = () => guard(async () => {
+    const kind = el.dataset.madd;
+    if (window.pywebview && window.pywebview.api) {
+      const r = await call('add_media', p.id, kind);
+      if (!r.cancelled) { toast('Ajouté'); reload(); }
+    } else pickFile(kind === 'photo' ? 'image/*' : 'image/*,.pdf', (b64, ext, name) => guard(async () => { await call('add_media', p.id, kind, b64, ext, name); toast('Ajouté'); reload(); }));
+  }));
+}
+
+async function openMedia(mid) {
+  await guard(async () => {
+    const r = await call('open_media', mid);
+    if (r.image) modal(`<h3>${esc(r.titre || '')}</h3><img src="${r.image}" style="max-width:100%;max-height:70vh;display:block;margin:auto;border-radius:8px">
+      <div class="actions"><button onclick="closeModal()">Fermer</button></div>`);
+    else toast('Document ouvert');
+  });
+}
+
+function openUnionModal(p, u) {
+  const c = u.conjoint;
+  const m = modal(`<h3>Union de ${esc((p.prenoms || '') + ' ' + p.nom)} et ${esc(c.prenoms + ' ' + c.nom)}</h3>
+    <div class="form">
+      ${dateInput('u_md', 'Date du mariage', u.mariage_date_aff)}${lieuInput('u_ml', 'Lieu du mariage', u.mariage_lieu, u.mariage_code)}
+      ${dateInput('u_dd', 'Date du divorce', u.divorce_date_aff)}${lieuInput('u_dl', 'Lieu du divorce', u.divorce_lieu, u.divorce_code)}
+      <div class="full"><label>Notes</label><textarea id="u_n" rows="2">${esc(u.notes || '')}</textarea></div>
+    </div>
+    <div class="actions"><button class="primary" id="ok">Enregistrer</button><button id="cancel">Annuler</button></div>`);
+  bindCommunes(m);
+  $('#cancel', m).onclick = closeModal;
+  $('#ok', m).onclick = () => guard(async () => {
+    await call('save_union', p.id, c.id, { mariage_date: $('#u_md', m).value, mariage_lieu: $('#u_ml', m).value, mariage_code: $('#u_ml', m).dataset.code || '',
+      divorce_date: $('#u_dd', m).value, divorce_lieu: $('#u_dl', m).value, divorce_code: $('#u_dl', m).dataset.code || '', notes: $('#u_n', m).value });
+    closeModal(); focusPerson(p.id, false);
+  });
+}
+
+function openEventModal(p, e) {
+  const dom = e.type === 'domicile';
+  const m = modal(`<h3>${e.id ? 'Modifier' : 'Ajouter'} ${dom ? 'un domicile' : 'une profession'}</h3>
+    <div class="form">
+      <div class="full"><label>${dom ? 'Adresse ou description' : 'Profession'}</label><input id="e_v" value="${esc(e.valeur || '')}" placeholder="${dom ? 'ex. 12 rue de la Gare' : 'ex. cordonnier, institutrice…'}"></div>
+      ${dateInput('e_d1', 'Depuis (date)', e.date_debut_aff)}${dateInput('e_d2', "Jusqu'à (date)", e.date_fin_aff)}
+      <div class="full">${lieuInput('e_l', 'Lieu', e.lieu, e.lieu_code)}</div>
+      <div class="full"><label>Notes</label><textarea id="e_n" rows="2">${esc(e.notes || '')}</textarea></div>
+    </div>
+    <div class="actions"><button class="primary" id="ok">Enregistrer</button>${e.id ? '<button class="danger" id="del">Supprimer</button>' : ''}<button id="cancel">Annuler</button></div>`);
+  bindCommunes(m);
+  $('#cancel', m).onclick = closeModal;
+  if (e.id) $('#del', m).onclick = () => guard(async () => { await call('delete_event', e.id); closeModal(); focusPerson(p.id, false); });
+  $('#ok', m).onclick = () => guard(async () => {
+    await call('save_event', p.id, { id: e.id || null, type: e.type, valeur: $('#e_v', m).value, date_debut: $('#e_d1', m).value,
+      date_fin: $('#e_d2', m).value, lieu: $('#e_l', m).value, lieu_code: $('#e_l', m).dataset.code || '', notes: $('#e_n', m).value });
+    closeModal(); focusPerson(p.id, false);
+  });
+}
+
+function openCitationModal(p, d, c) {
+  const docs = d.medias;
+  const m = modal(`<h3>${c.id ? 'Modifier la source' : 'Ajouter une source'}</h3>
+    <div class="form">
+      <div><label>Information concernée</label><select id="c_ch">${Object.entries(CHAMPS).map(([k, v]) => `<option value="${k}" ${(c.champ || 'naissance') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label>Titre</label><input id="c_t" value="${esc(c.titre || '')}" placeholder="ex. Acte de naissance n° 12"></div>
+      <div><label>Cote</label><input id="c_c" value="${esc(c.cote || '')}" placeholder="ex. 3E 588/12, vue 45"></div>
+      <div><label>Lien vers le registre</label><input id="c_u" value="${esc(c.url || '')}" placeholder="https://…"></div>
+      <div class="full"><label>Document lié</label><select id="c_m"><option value="">Aucun</option>${docs.map(x => `<option value="${x.id}" ${c.media_id === x.id ? 'selected' : ''}>${esc(x.titre || 'Document')}</option>`).join('')}</select></div>
+      <div class="full"><label>Notes (transcription, remarques)</label><textarea id="c_n" rows="3">${esc(c.notes || '')}</textarea></div>
+    </div>
+    <div class="actions"><button class="primary" id="ok">Enregistrer</button>${c.id ? '<button class="danger" id="del">Supprimer</button>' : ''}<button id="cancel">Annuler</button></div>`);
+  $('#cancel', m).onclick = closeModal;
+  if (c.id) $('#del', m).onclick = () => guard(async () => { await call('delete_citation', c.id); closeModal(); focusPerson(p.id, false); });
+  $('#ok', m).onclick = () => guard(async () => {
+    const url = $('#c_u', m).value.trim();
+    if (url && !/^https?:\/\//i.test(url)) throw new Error('Le lien doit commencer par http:// ou https://');
+    await call('save_citation', p.id, { id: c.id || null, champ: $('#c_ch', m).value, titre: $('#c_t', m).value, cote: $('#c_c', m).value,
+      url, notes: $('#c_n', m).value, media_id: $('#c_m', m).value ? +$('#c_m', m).value : null });
+    closeModal(); focusPerson(p.id, false);
+  });
+}
+
+function openMediaModal(md) {
+  const m = modal(`<h3>Photo ou document</h3>
+    <div class="form"><div class="full"><label>Titre</label><input id="m_t" value="${esc(md.titre || '')}"></div>
+      <div><label>Type</label><select id="m_k"><option value="photo" ${md.type === 'photo' ? 'selected' : ''} ${md.image ? '' : 'disabled'}>Photo</option><option value="document" ${md.type !== 'photo' ? 'selected' : ''}>Document</option></select></div></div>
+    <div class="actions"><button class="primary" id="ok">Enregistrer</button><button id="cancel">Annuler</button></div>`);
+  $('#cancel', m).onclick = closeModal;
+  $('#ok', m).onclick = () => guard(async () => { await call('update_media', md.id, $('#m_t', m).value, $('#m_k', m).value); closeModal(); focusPerson(S.current, false); });
+}
+
+// ---------------------------------------------------------------- propositions
+const ORDER = ['identite', 'pere', 'fratrie', 'enfants'];
+
+async function loadProps() {
+  if (!S.current) return;
+  const pid = S.current;
+  if (S.propsFor !== pid) { S.props = {}; S.propsFor = pid; }
+  renderProps();
+  if (!S.status || S.status.insee.phase !== 'ready') return;
+  await Promise.all(ORDER.map(async k => {
+    if (S.props[k]) return;
+    S.props[k] = 'loading';
+    renderProps();
+    try { S.props[k] = await call('proposals', pid, k); }
+    catch (e) { S.props[k] = { items: [], note: e.message }; }
+    if (S.current === pid) renderProps();
+  }));
+}
+
+function scoreClass(s) { return s >= 70 ? 's-hi' : s >= 45 ? 's-mid' : 's-lo'; }
+
+function renderProps() {
+  const pane = $('#paneProps');
+  if (!S.detail) { pane.innerHTML = '<div class="count">Sélectionne une personne.</div>'; return; }
+  if (!S.status || S.status.insee.phase !== 'ready') {
+    pane.innerHTML = '<div class="note">Installe la base INSEE (bandeau au centre) pour recevoir des propositions.</div>';
+    $('#propNum').classList.add('hidden');
+    return;
+  }
+  let total = 0;
+  pane.innerHTML = ORDER.map(k => {
+    const r = S.props[k];
+    if (r === 'loading' || !r) return `<div class="psec"><div class="ph"><h4>${KIND_LABEL[k]}</h4></div><div class="loading">Recherche…</div></div>`;
+    const actifs = r.items.filter(x => !x.reporte).length;
+    total += actifs;
+    if (!r.items.length && !r.note) return `<div class="psec"><div class="ph"><h4>${KIND_LABEL[k]}</h4><span class="count">aucune</span></div></div>`;
+    return `<div class="psec"><div class="ph"><h4>${KIND_LABEL[k]}</h4><span class="count">${actifs}${r.total > r.items.length ? ' sur ' + r.total : ''}</span></div>
+      ${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}
+      ${r.items.map((it, i) => card(k, it, i)).join('')}</div>`;
+  }).join('');
+  const num = $('#propNum');
+  num.textContent = total; num.classList.toggle('hidden', !total);
+  pane.querySelectorAll('[data-act]').forEach(el => el.onclick = () => decide(el.dataset.kind, +el.dataset.i, el.dataset.act));
+}
+
+function card(kind, it, i) {
+  const r = it.rec;
+  return `<div class="card ${it.reporte ? 'later' : ''}">
+    <div class="top"><span class="who">${esc(r.prenoms)} ${esc(r.nom)}</span><span class="score ${scoreClass(it.score)}">${it.score}</span></div>
+    <div class="facts">° ${esc(r.naissance) || '?'} ${r.lieu_naissance ? '· ' + esc(r.lieu_naissance) : ''}<br>
+      † ${esc(r.deces) || '?'} ${r.lieu_deces ? '· ' + esc(r.lieu_deces) : ''}${r.age != null ? ` · ${r.age} ans` : ''}</div>
+    <div class="why">${it.raisons.map(x => `<span>${esc(x)}</span>`).join('')}</div>
+    <div class="btns">
+      <button class="small acc" data-act="accepter" data-kind="${kind}" data-i="${i}">✓ ${kind === 'identite' ? (S.detail.fiche.sexe === 'F' ? "C'est elle" : S.detail.fiche.sexe === 'M' ? "C'est lui" : "C'est cette personne") : 'Ajouter'}</button>
+      <button class="small rej" data-act="rejeter" data-kind="${kind}" data-i="${i}">✗ Non</button>
+      ${it.reporte ? '' : `<button class="small" data-act="plus_tard" data-kind="${kind}" data-i="${i}">Plus tard</button>`}
+    </div></div>`;
+}
+
+async function decide(kind, i, action) {
+  const it = S.props[kind].items[i];
+  await guard(async () => {
+    const res = await call('decide', S.current, kind, it.rkey, action, it.autre_parent_id ?? null);
+    if (action === 'accepter') {
+      toast(kind === 'identite' ? 'Fiche complétée avec l\'INSEE' : `${it.rec.prenoms} ${it.rec.nom} ajouté(e) à l'arbre`);
+      S.props = {};
+      await refreshStatus();
+      await focusPerson(S.current, false);
+    } else {
+      S.props[kind] = await call('proposals', S.current, kind);
+      renderProps();
+    }
+  });
+}
+
+// ---------------------------------------------------------------- sources
+const DEP_NOMS = {'01':'Ain','02':'Aisne','03':'Allier','04':'Alpes-de-Haute-Provence','05':'Hautes-Alpes','06':'Alpes-Maritimes','07':'Ardèche','08':'Ardennes','09':'Ariège','10':'Aube','11':'Aude','12':'Aveyron','13':'Bouches-du-Rhône','14':'Calvados','15':'Cantal','16':'Charente','17':'Charente-Maritime','18':'Cher','19':'Corrèze','2A':'Corse-du-Sud','2B':'Haute-Corse','20':'Corse','21':"Côte-d'Or",'22':"Côtes-d'Armor",'23':'Creuse','24':'Dordogne','25':'Doubs','26':'Drôme','27':'Eure','28':'Eure-et-Loir','29':'Finistère','30':'Gard','31':'Haute-Garonne','32':'Gers','33':'Gironde','34':'Hérault','35':'Ille-et-Vilaine','36':'Indre','37':'Indre-et-Loire','38':'Isère','39':'Jura','40':'Landes','41':'Loir-et-Cher','42':'Loire','43':'Haute-Loire','44':'Loire-Atlantique','45':'Loiret','46':'Lot','47':'Lot-et-Garonne','48':'Lozère','49':'Maine-et-Loire','50':'Manche','51':'Marne','52':'Haute-Marne','53':'Mayenne','54':'Meurthe-et-Moselle','55':'Meuse','56':'Morbihan','57':'Moselle','58':'Nièvre','59':'Nord','60':'Oise','61':'Orne','62':'Pas-de-Calais','63':'Puy-de-Dôme','64':'Pyrénées-Atlantiques','65':'Hautes-Pyrénées','66':'Pyrénées-Orientales','67':'Bas-Rhin','68':'Haut-Rhin','69':'Rhône','70':'Haute-Saône','71':'Saône-et-Loire','72':'Sarthe','73':'Savoie','74':'Haute-Savoie','75':'Paris','76':'Seine-Maritime','77':'Seine-et-Marne','78':'Yvelines','79':'Deux-Sèvres','80':'Somme','81':'Tarn','82':'Tarn-et-Garonne','83':'Var','84':'Vaucluse','85':'Vendée','86':'Vienne','87':'Haute-Vienne','88':'Vosges','89':'Yonne','90':'Territoire de Belfort','91':'Essonne','92':'Hauts-de-Seine','93':'Seine-Saint-Denis','94':'Val-de-Marne','95':"Val-d'Oise",'971':'Guadeloupe','972':'Martinique','973':'Guyane','974':'La Réunion','976':'Mayotte'};
+const depName = (d) => DEP_NOMS[d] ? `${DEP_NOMS[d]} (${d})` : d;
+
+async function loadSources() {
+  if (!S.current) { $('#paneSrc').innerHTML = '<div class="count">Sélectionne une personne.</div>'; return; }
+  const pid = S.current;
+  if (!S.src) {
+    $('#paneSrc').innerHTML = '<div class="loading">Chargement…</div>';
+    try { S.src = await call('sources_for', pid); } catch (e) { $('#paneSrc').innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+    if (S.current !== pid) return;
+  }
+  renderSources();
+}
+
+function openUrl(url) { guard(() => call('open_url', url)); }
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  toast(`« ${t} » copié`);
+}
+
+function renderSources() {
+  const d = S.src, pane = $('#paneSrc');
+  const st = d.complements;
+  let html = '';
+  if (st.phase !== 'ready') {
+    const busy = st.phase === 'build';
+    html += `<div class="note">${busy ? esc(st.message) + (st.progress != null ? ` — ${Math.round(st.progress * 100)} %` : '')
+      : `Données complémentaires non installées : fichier des noms INSEE (origine des noms, 1891-2000), fichier des prénoms INSEE (rareté des prénoms) et catalogue des archives départementales (≈ 25 Mo).${st.phase === 'error' ? '<br><b>' + esc(st.message) + '</b>' : ''}`}
+      ${busy ? '' : '<div class="actions" style="margin-top:8px"><button class="primary small" id="btnComp">Installer</button></div>'}</div>`;
+  } else if (st.message) {
+    html += `<div class="note">${esc(st.message)}</div>`;
+  }
+  // origine du nom
+  const o = d.origine;
+  if (o) {
+    html += `<h4>Origine du nom ${esc(o.nom)}</h4>`;
+    if (!o.total) html += `<div class="note">Nom rare : moins de 30 naissances dans chaque département entre 1891 et 2000. Les propositions qui le portent sont plus probantes.</div>`;
+    else {
+      const max = Math.max(...o.deps.map(x => x.n));
+      html += `<div class="count">${o.total.toLocaleString('fr-FR')} naissances en France de 1891 à 2000${o.berceau.length ? ` · berceau avant 1920 : ${o.berceau.map(b => esc(depName(b.dep))).join(', ')}` : ''}</div>
+        <div class="bars">${o.deps.map(x => `<div class="b"><span>${esc(x.dep)}</span><div style="width:${Math.max(4, 100 * x.n / max)}%"></div><span>${x.part} %</span></div>`).join('')}</div>`;
+    }
+  }
+  // archives
+  if (d.archives.length) {
+    html += '<h4>Archives à consulter</h4>';
+    d.archives.forEach(a => {
+      html += `<div class="src-card"><div class="t">${esc(depName(a.dep))} <span class="count">(lieu de ${esc(a.lieu)})</span></div>`;
+      if (!a.fonds.length) html += `<div class="d">${st.phase === 'ready' ? 'Aucun fonds répertorié dans le catalogue.' : 'Installe les données complémentaires pour voir les fonds en ligne.'}</div>`;
+      a.fonds.slice(0, 8).forEach(f => {
+        html += `<div class="hit"><a data-url="${esc(f.url)}">${esc(f.intitule)}</a><div class="d">${esc(f.type)}${f.periode ? ' · ' + esc(f.periode) : ''}</div></div>`;
+      });
+      html += '</div>';
+    });
+  }
+  // en ligne
+  html += '<h4>Recherches en ligne</h4>';
+  if (!d.en_ligne) html += '<div class="note">Désactivées dans les réglages.</div>';
+  else if (!S.online) html += `<div class="note">Open Archives (actes belges et néerlandais), Gallica (presse, annuaires) et Wikidata. Le nom, le prénom et l'année sont envoyés à ces services.</div>
+      <button class="small primary" id="btnOnline">Chercher en ligne</button>`;
+  else if (S.online === 'loading') html += '<div class="loading">Recherche en cours…</div>';
+  else {
+    Object.values(S.online).forEach(r => {
+      html += `<div class="src-card"><div class="t">${esc(r.label)}${r.total ? ` <span class="count">${r.total} résultat(s)</span>` : ''}</div>`;
+      if (r.note) html += `<div class="d">${esc(r.note)}</div>`;
+      r.items.slice(0, 10).forEach(it => {
+        html += `<div class="hit"><a data-url="${esc(it.url)}">${esc(it.titre || 'Document')}</a><div class="d">${esc(it.detail)}${it.source && it.source !== 'Gallica' && it.source !== 'Wikidata' ? ' · ' + esc(it.source) : ''}</div></div>`;
+      });
+      if (r.web) html += `<div class="hit"><a data-url="${esc(r.web)}">Voir tous les résultats dans Gallica</a></div>`;
+      html += '</div>';
+    });
+    html += '<button class="small" id="btnOnline">Relancer</button>';
+  }
+  // liens
+  html += '<h4>Autres sources</h4>';
+  d.liens.forEach((l, i) => {
+    html += `<div class="src-card ${l.pertinent ? '' : 'dim'}"><div class="t">${l.pertinent ? '★ ' : ''}${esc(l.source)}</div>
+      <div class="d">${esc(l.contenu)} — ${esc(l.pourquoi)}</div>
+      <div class="btns"><button class="small" data-url="${esc(l.url)}">Ouvrir</button><button class="small" data-copy="${esc(l.copier)}">Copier le nom</button></div></div>`;
+  });
+  pane.innerHTML = html;
+  pane.querySelectorAll('[data-url]').forEach(el => el.onclick = () => openUrl(el.dataset.url));
+  pane.querySelectorAll('[data-copy]').forEach(el => el.onclick = () => copyText(el.dataset.copy));
+  const bc = $('#btnComp', pane);
+  if (bc) bc.onclick = () => guard(async () => { await call('install_complements'); pollComplements(); });
+  const bo = $('#btnOnline', pane);
+  if (bo) bo.onclick = async () => {
+    const pid = S.current;
+    S.online = 'loading'; renderSources();
+    try { const r = await call('search_online', pid); if (S.current === pid) { S.online = r; renderSources(); } }
+    catch (e) { S.online = null; renderSources(); toast(e.message, true); }
+  };
+}
+
+let compTimer = null;
+function pollComplements() {
+  if (compTimer) return;
+  compTimer = setInterval(async () => {
+    const st = (await call('status')).complements;
+    if (S.src) { S.src.complements = st; if (S.tab === 'src') renderSources(); }
+    if (st.phase !== 'build') {
+      clearInterval(compTimer); compTimer = null;
+      if (st.phase === 'ready') { toast('Données complémentaires installées'); S.src = null; S.props = {}; await refreshStatus(); loadProps(); if (S.tab === 'src') loadSources(); }
+    }
+  }, 1000);
+}
+
+// ---------------------------------------------------------------- page Sources
+let SP = null, spPoll = null;
+function toggleSourcesPage(force) {
+  const on = force ?? !document.body.classList.contains('view-sources');
+  document.body.classList.toggle('view-sources', on);
+  $('#btnSources').classList.toggle('on', on);
+  $('#btnSources').textContent = on ? '← Retour à l\'arbre' : 'Sources';
+  if (on) loadSourcesPage(); else { S.src = null; if (S.current) focusPerson(S.current, false); }
+}
+
+async function loadSourcesPage() {
+  try { SP = await call('sources_page'); } catch (e) { toast(e.message, true); return; }
+  renderSourcesPage();
+  const busy = SP.insee.phase === 'download' || SP.insee.phase === 'build' || SP.complements.phase === 'build';
+  if (busy && !spPoll) spPoll = setInterval(() => { if (document.body.classList.contains('view-sources')) loadSourcesPage(); }, 1500);
+  if (!busy && spPoll) { clearInterval(spPoll); spPoll = null; refreshStatus(); }
+}
+
+function etatPill(etat) {
+  return { ready: '<span class="pill ok">Installée</span>', absent: '<span class="pill off">Non installée</span>',
+           build: '<span class="pill off">Installation…</span>', download: '<span class="pill off">Téléchargement…</span>',
+           error: '<span class="pill err">Erreur</span>' }[etat] || '<span class="pill na">—</span>';
+}
+
+function renderSourcesPage() {
+  const d = SP, page = $('#sourcesPage');
+  const cat = (c) => d.sources.filter(x => x.categorie === c);
+  const card = (x, extra = '') => `<div class="sp-card" data-id="${x.id}">
+      <div class="top"><b>${esc(x.nom)}</b>${extra}</div>
+      <div>${esc(x.contenu)}</div>
+      <div class="meta">${esc(x.periode)} · ${esc(x.acces)} · ${esc(x.interet)}</div>
+      ${x.detail ? `<div class="meta">${esc(x.detail)}</div>` : ''}
+      <div class="act">${x._act || ''}<button class="small" data-url="${esc(x.url)}">Site</button></div></div>`;
+  const locales = cat('locale').map(x => {
+    const isInsee = x.id === 'insee_deces';
+    const busy = x.etat === 'build' || x.etat === 'download';
+    x._act = busy ? '' : `<button class="small primary" data-install="${isInsee ? 'insee' : 'comp'}">${x.etat === 'ready' ? 'Mettre à jour' : 'Installer'}</button>`;
+    return card(x, etatPill(x.etat));
+  }).join('');
+  const online = cat('en_ligne').map(x => {
+    x._act = `<label class="switch"><input type="checkbox" data-toggle="${x.id}" ${x.actif ? 'checked' : ''} ${d.en_ligne ? '' : 'disabled'}> Activée</label>
+      <button class="small" data-test="${x.id}">Tester</button><span class="meta" id="test_${x.id}"></span>`;
+    return card(x, d.en_ligne ? (x.actif ? '<span class="pill ok">Activée</span>' : '<span class="pill na">Désactivée</span>') : '<span class="pill na">Coupé dans les réglages</span>');
+  }).join('');
+  const liens = cat('lien').map(x => { x._act = ''; return card(x); }).join('');
+  const busyMsg = d.complements.phase === 'build' ? `<div class="note">${esc(d.complements.message)}${d.complements.progress != null ? ' — ' + Math.round(d.complements.progress * 100) + ' %' : ''}</div>`
+    : (d.insee.phase === 'download' || d.insee.phase === 'build') ? `<div class="note">${esc(d.insee.message)}</div>` : '';
+  const deps = d.departements;
+  page.innerHTML = `<div class="sp-wrap">
+    <h2>Sources de données</h2>
+    <div class="count">Ce que l'appli utilise pour ses propositions et ses recherches, et ce qui reste à consulter à la main.</div>
+    ${busyMsg}
+    <h3>Données installées sur ton PC</h3><div class="sp-grid">${locales}</div>
+    <h3>Recherches en ligne <span class="count" style="text-transform:none;letter-spacing:0">— lancées seulement depuis l'onglet Sources d'une personne ; le nom, le prénom et l'année sont envoyés au service</span></h3>
+    <div class="sp-grid">${online}</div>
+    <h3>Sources à consulter sur leur site</h3><div class="sp-grid">${liens}</div>
+    <h3>Archives départementales en ligne</h3>
+    ${deps.length ? `<input id="depFilter" placeholder="Filtrer : numéro ou nom de département" style="max-width:360px;margin-bottom:10px">
+      <table class="deps"><thead><tr><th>N°</th><th>Département</th><th>Fonds en ligne</th><th>Site</th></tr></thead><tbody id="depBody"></tbody></table>`
+      : '<div class="note">Installe le catalogue des archives départementales (carte ci-dessus) pour afficher la liste.</div>'}
+  </div>`;
+  const fillDeps = () => {
+    const q = ($('#depFilter') ? $('#depFilter').value : '').toLowerCase().trim();
+    const rows = deps.filter(r => !q || r.dep.toLowerCase().startsWith(q) || (DEP_NOMS[r.dep] || r.lieu || '').toLowerCase().includes(q));
+    $('#depBody').innerHTML = rows.map(r => `<tr><td>${esc(r.dep)}</td><td>${esc(DEP_NOMS[r.dep] || r.lieu)}</td>
+      <td>${r.fonds} · <span class="count">${esc(r.types)}</span></td>
+      <td>${r.url ? `<a data-url="${esc(r.url)}">${esc(r.url.replace(/^https?:\/\//, ''))}</a>` : ''}</td></tr>`).join('');
+    $('#depBody').querySelectorAll('[data-url]').forEach(el => el.onclick = () => openUrl(el.dataset.url));
+  };
+  if (deps.length) { fillDeps(); $('#depFilter').oninput = fillDeps; }
+  page.querySelectorAll('.sp-card [data-url]').forEach(el => el.onclick = () => openUrl(el.dataset.url));
+  page.querySelectorAll('[data-install]').forEach(el => el.onclick = () => guard(async () => {
+    await call(el.dataset.install === 'insee' ? 'install_insee' : 'install_complements');
+    toast('Installation lancée'); setTimeout(loadSourcesPage, 400);
+  }));
+  page.querySelectorAll('[data-toggle]').forEach(el => el.onchange = () => guard(async () => {
+    await call('set_setting', 'src_' + el.dataset.toggle, el.checked ? '1' : '0');
+    S.src = null; loadSourcesPage();
+  }));
+  page.querySelectorAll('[data-test]').forEach(el => el.onclick = async () => {
+    const out = $('#test_' + el.dataset.test);
+    out.textContent = 'Test…';
+    try { const r = await call('test_source', el.dataset.test); out.innerHTML = r.ok ? `<span class="pill ok">OK</span> ${esc(r.message)} (${r.ms} ms)` : `<span class="pill err">Échec</span> ${esc(r.message)}`; }
+    catch (e) { out.textContent = e.message; }
+  });
+}
+
+// ---------------------------------------------------------------- fenêtres
+function modal(html) {
+  const root = $('#modalRoot');
+  root.innerHTML = `<div class="modal-bg"><div class="modal">${html}</div></div>`;
+  const bg = root.firstElementChild;
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) closeModal(); });
+  return bg.firstElementChild;
+}
+function closeModal() { $('#modalRoot').innerHTML = ''; }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+function confirmBox(msg, onYes) {
+  const m = modal(`<h3>Confirmer</h3><p>${esc(msg)}</p><div class="actions"><button class="danger" id="yes">Oui, supprimer</button><button id="no">Annuler</button></div>`);
+  $('#no', m).onclick = closeModal;
+  $('#yes', m).onclick = () => guard(async () => { await onYes(); closeModal(); });
+}
+
+function openPersonModal() {
+  const m = modal(`<h3>Nouvelle personne</h3>${formHtml({}, 'm')}
+    <div class="actions"><button class="primary" id="ok">Ajouter</button><button id="cancel">Annuler</button></div>`);
+  bindCommunes(m, 'm');
+  $('#m_nom', m).focus();
+  $('#cancel', m).onclick = closeModal;
+  $('#ok', m).onclick = () => guard(async () => {
+    const f = readForm('m');
+    if (!f.nom && !f.prenoms) throw new Error('Indique au moins un nom ou un prénom');
+    const r = await call('save_person', f);
+    closeModal(); await refreshStatus(); await focusPerson(r.id); showTab('props');
+  });
+}
+
+async function openRelModal(pid, rel) {
+  const d = await call('get_person', pid);
+  const p = d.fiche;
+  const pre = {};
+  if (rel === 'pere' || rel === 'frere_soeur') pre.nom = p.nom;
+  if (rel === 'pere') pre.sexe = 'M';
+  if (rel === 'mere') pre.sexe = 'F';
+  if (rel === 'enfant') pre.nom = p.sexe === 'F' ? (d.conjoints.length === 1 ? d.conjoints[0].nom : '') : p.nom;
+  const who = `${p.prenoms || ''} ${p.nom}`.trim();
+  const m = modal(`<h3>Ajouter ${REL_LABEL[rel]} de ${esc(who)}</h3>
+    ${formHtml(pre, 'm')}
+    <div class="actions"><button class="primary" id="ok">Ajouter</button><button id="cancel">Annuler</button></div>
+    <h4>Ou relier une personne déjà dans l'arbre</h4>
+    <input id="linkSearch" placeholder="Rechercher…"><div class="plist" id="linkList" style="margin-top:6px"></div>`);
+  bindCommunes(m, 'm');
+  $('#cancel', m).onclick = closeModal;
+  $('#ok', m).onclick = () => guard(async () => {
+    const f = readForm('m');
+    if (!f.nom && !f.prenoms) throw new Error('Indique au moins un nom ou un prénom');
+    const r = await call('add_relative', pid, rel, f);
+    closeModal(); S.props = {}; await refreshStatus();
+    await focusPerson(S.current || pid, false);
+    toast('Ajouté(e) à l\'arbre');
+  });
+  const ls = $('#linkSearch', m);
+  const fill = async () => {
+    const list = (await call('list_persons', ls.value)).filter(x => x.id !== pid).slice(0, 30);
+    $('#linkList', m).innerHTML = list.map(x => `<div class="item ${x.sexe}" data-id="${x.id}"><div class="n">${esc(x.nom)} ${esc(x.prenoms)}</div><div class="d">${esc(x.dates)}</div></div>`).join('') || '<div class="count">Aucune personne.</div>';
+    $('#linkList', m).querySelectorAll('.item').forEach(el => el.onclick = () => guard(async () => {
+      await call('link_existing', pid, rel, +el.dataset.id);
+      closeModal(); S.props = {}; await focusPerson(S.current || pid, false); toast('Lien ajouté');
+    }));
+  };
+  ls.oninput = fill; fill();
+}
+
+function openPrint() {
+  if (!S.detail) { toast('Sélectionne d\'abord une personne', true); return; }
+  const f = S.detail.fiche;
+  const m = modal(`<h3>Imprimer ou exporter l'arbre de ${esc((f.prenoms || '') + ' ' + f.nom)}</h3>
+    <div class="form">
+      <div class="full"><label>Type</label><select id="pKind">
+        <option value="ascendance">Arbre d'ascendance (parents, grands-parents… + liste Sosa)</option>
+        <option value="descendance">Descendance (enfants, petits-enfants… avec conjoints)</option>
+        <option value="eventail">Éventail (demi-cercle, numéros Sosa)</option>
+        <option value="eventail360">Éventail (cercle complet)</option></select></div>
+      <div><label>Générations</label><select id="pGens">${[3,4,5,6,7].map(g => `<option ${g === 5 ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+      <div><label>Format (paysage)</label><select id="pFmt"><option>A4</option><option>A3</option></select></div>
+    </div>
+    <p class="count" id="pHint">5 générations tiennent sur une page A4 ; au-delà, prends l'A3.</p>
+    <div class="actions"><button class="primary" id="ok">Aperçu et impression</button><button id="pdf">Exporter en PDF</button></div>
+    <p class="count">L'aperçu s'ouvre dans ton navigateur avec la fenêtre d'impression. Le PDF est créé directement, sans passer par l'impression.</p>
+    <h4>Tout l'arbre</h4>
+    <div class="form"><div class="full"><label>Format</label><select id="gFmt">
+      <option value="5.5.1">GEDCOM 5.5.1 (.ged) : accepté par tous les logiciels</option>
+      <option value="7.0">GEDCOM 7 (.ged) : format le plus récent</option>
+      <option value="gdz">GEDZIP (.gdz) : GEDCOM 7 et photos dans un seul fichier</option></select></div></div>
+    <div class="actions"><button id="ged">Exporter l'arbre</button></div>
+    <p class="count">Le format standard de la généalogie : il s'importe dans Geneanet, Heredis, Ancestry, MyHeritage, Gramps… Personnes, dates, lieux, liens, notes, source INSEE et photos sont inclus. En .ged, les photos sont copiées dans un dossier « photos » à côté du fichier : garde-les ensemble.</p>
+    <div class="actions"><button id="cancel">Fermer</button></div>`);
+  const hint = () => {
+    const g = +$('#pGens', m).value;
+    if ($('#pKind', m).value !== 'descendance' && g >= 6) $('#pFmt', m).value = 'A3';
+  };
+  $('#pGens', m).onchange = hint; $('#pKind', m).onchange = hint;
+  $('#cancel', m).onclick = closeModal;
+  $('#ok', m).onclick = () => guard(async () => {
+    await call('print_tree', f.id, $('#pKind', m).value, +$('#pGens', m).value, $('#pFmt', m).value);
+    closeModal(); toast('Aperçu ouvert dans le navigateur');
+  });
+  $('#pdf', m).onclick = () => guard(async () => {
+    const b = $('#pdf', m); b.disabled = true; b.textContent = 'Création du PDF…';
+    try {
+      const r = await call('export_pdf', f.id, $('#pKind', m).value, +$('#pGens', m).value, $('#pFmt', m).value);
+      if (!r.cancelled) { closeModal(); toast('PDF enregistré : ' + r.path); }
+    } finally { b.disabled = false; b.textContent = 'Exporter en PDF'; }
+  });
+  $('#ged', m).onclick = () => guard(async () => {
+    const r = await call('export_gedcom', $('#gFmt', m).value);
+    if (!r.cancelled) { closeModal(); toast(`Enregistré : ${r.personnes} personnes, ${r.photos} photo(s) · ${r.path}`); }
+  });
+}
+
+function openImport() {
+  const n = S.status ? S.status.personnes : 0;
+  const m = modal(`<h3>Importer un fichier GEDCOM</h3>
+    <p class="count">Export de Geneanet, Heredis, Ancestry, MyHeritage, Gramps… : GEDCOM 5.5.1 ou 7 (.ged), ou
+    GEDZIP (.gdz) avec ses photos. Personnes, dates, lieux, liens familiaux, notes, professions et photos sont
+    repris. Pour un .ged, laisse le dossier des photos à côté du fichier.</p>
+    ${n ? `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="radio" name="imode" value="ajouter" checked style="width:auto"> Ajouter à mon arbre actuel (${n} personnes)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="radio" name="imode" value="remplacer" style="width:auto"> Remplacer mon arbre (une sauvegarde est faite avant)</label>` : ''}
+    <input type="file" id="gedFile" accept=".ged,.GED,.gdz,.zip" class="hidden">
+    <div class="actions"><button class="primary" id="ok">Choisir le fichier…</button><button id="cancel">Annuler</button></div>`);
+  $('#cancel', m).onclick = closeModal;
+  const run = async (b64) => {
+    const mode = (m.querySelector('input[name=imode]:checked') || {}).value || 'ajouter';
+    const b = $('#ok', m); b.disabled = true; b.textContent = 'Import en cours…';
+    try {
+      const r = await call('import_gedcom', mode, b64 || null);
+      if (r.cancelled) return;
+      closeModal(); await refreshStatus();
+      await focusPerson(r.premier);
+      const extra = [r.photos ? `${r.photos} photo(s)` : '', r.photos_manquantes ? `${r.photos_manquantes} photo(s) introuvable(s)` : '', r.dates_approx ? `${r.dates_approx} date(s) approximative(s)` : '', r.lieux_sans_code ? `${r.lieux_sans_code} lieu(x) sans code INSEE` : ''].filter(Boolean).join(', ');
+      toast(`${r.personnes} personnes et ${r.familles} familles importées${extra ? ' · ' + extra : ''}`);
+    } finally { b.disabled = false; b.textContent = 'Choisir le fichier…'; }
+  };
+  $('#ok', m).onclick = () => guard(async () => {
+    if (window.pywebview && window.pywebview.api) return run(null);
+    $('#gedFile', m).click();
+  });
+  $('#gedFile', m).onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => guard(() => run(rd.result.split(',')[1]));
+    rd.readAsDataURL(f);
+  };
+}
+
+function openSettings() {
+  const r = S.status.reglages;
+  const m = modal(`<h3>Réglages</h3>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="sFlou" style="width:auto" ${r.nom_flou === '1' ? 'checked' : ''}>
+      Accepter les variantes d'orthographe du nom (une lettre d'écart, ex. Lefebvre / Lefebure)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="sOnline" style="width:auto" ${r.en_ligne === '1' ? 'checked' : ''}>
+      Autoriser les recherches en ligne (Open Archives, Gallica, Wikidata), lancées seulement à ta demande</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="sMaj" style="width:auto" ${r.maj_auto !== '0' ? 'checked' : ''}>
+      Rechercher les mises à jour au démarrage (version actuelle : ${esc(S.status.version || '')})</label>
+    <label>Propositions affichées par catégorie</label><input type="number" id="sMax" min="5" max="500" value="${esc(r.max_props)}" style="width:120px">
+    <h4>Base INSEE</h4>
+    <p class="count">Dossier des données : ${esc(S.status.dossier)}</p>
+    <div class="actions">
+      <button id="sReinstall">Mettre à jour la base (nouveau téléchargement)</button>
+      <button id="sComp">${S.status.complements.phase === 'ready' ? 'Mettre à jour' : 'Installer'} les données complémentaires</button>
+    </div>
+    <p class="count">Données complémentaires : ${S.status.complements.phase === 'ready' ? 'installées le ' + esc(S.status.complements.imported) : 'non installées'}.</p>
+    <div class="actions"><button class="primary" id="ok">Enregistrer</button><button id="cancel">Fermer</button></div>`);
+  $('#cancel', m).onclick = closeModal;
+  $('#sReinstall', m).onclick = () => guard(async () => { await call('install_insee'); closeModal(); refreshStatus(); });
+  $('#sComp', m).onclick = () => guard(async () => { await call('install_complements'); closeModal(); toast('Installation des données complémentaires lancée'); pollComplements(); });
+  $('#ok', m).onclick = () => guard(async () => {
+    await call('set_setting', 'nom_flou', $('#sFlou', m).checked ? '1' : '0');
+    await call('set_setting', 'max_props', $('#sMax', m).value || '25');
+    await call('set_setting', 'en_ligne', $('#sOnline', m).checked ? '1' : '0');
+    await call('set_setting', 'maj_auto', $('#sMaj', m).checked ? '1' : '0');
+    S.src = null;
+    closeModal(); await refreshStatus(); S.props = {}; loadProps();
+  });
+}
+
+// ---------------------------------------------------------------- navigation
+function showTab(t) {
+  S.tab = t;
+  $('#tabFiche').classList.toggle('on', t === 'fiche');
+  $('#tabProps').classList.toggle('on', t === 'props');
+  $('#paneFiche').classList.toggle('hidden', t !== 'fiche');
+  $('#paneProps').classList.toggle('hidden', t !== 'props');
+  $('#tabSrc').classList.toggle('on', t === 'src');
+  $('#paneSrc').classList.toggle('hidden', t !== 'src');
+  if (t === 'src') loadSources();
+}
+
+async function focusPerson(id, resetProps = true) {
+  if (id !== S.current) { $('#paneFiche').scrollTop = 0; $('#paneProps').scrollTop = 0; }
+  S.current = id;
+  if (resetProps) S.props = {};
+  S.detail = id ? await call('get_person', id) : null;
+  renderFamily(); renderFiche();
+  refreshList();
+  loadProps();
+  S.src = null; S.online = null;
+  if (S.tab === 'src') loadSources();
+}
+
+async function refreshAll() {
+  await refreshStatus();
+  await refreshList();
+  renderFamily(); renderFiche(); renderProps();
+}
+
+async function init() {
+  $('#tabFiche').onclick = () => showTab('fiche');
+  $('#tabProps').onclick = () => showTab('props');
+  $('#tabSrc').onclick = () => showTab('src');
+  $('#btnNew').onclick = openPersonModal;
+  $('#btnSettings').onclick = openSettings;
+  $('#btnSources').onclick = () => toggleSourcesPage();
+  $('#btnPrint').onclick = openPrint;
+  $('#btnImport').onclick = openImport;
+  const need = (fn) => () => S.current ? fn(S.current) : toast('Sélectionne d\'abord une personne', true);
+  $('#btnCarte').onclick = () => openCarte(S.current);
+  $('#btnEventail').onclick = need((id) => openEventail(id));
+  const menu = $('#btnOutils').parentElement;
+  $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
+  document.addEventListener('click', () => menu.classList.remove('open'));
+  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)),
+    backups: () => openSauvegardes(), maj: () => verifierMiseAJour(true), folder: () => guard(() => call('open_data_folder')) };
+  menu.querySelectorAll('[data-act]').forEach(a => a.onclick = () => { menu.classList.remove('open'); acts[a.dataset.act](); });
+  let st;
+  $('#search').oninput = () => { clearTimeout(st); st = setTimeout(refreshList, 150); };
+  await guard(refreshAll);
+  const list = await call('list_persons', '').catch(() => []);
+  if (list.length) focusPerson(list[0].id);
+  initHistorique();
+  setTimeout(() => verifierMiseAJour(false), 4000);
+}
+
+let started = false;
+const start = () => { if (!started) { started = true; init(); } };
+window.addEventListener('pywebviewready', start);
+// mode navigateur (dev_server.py) : pas de pywebview, appels HTTP
+if (new URLSearchParams(location.search).has('dev')) window.addEventListener('load', start);
+</script>
+<script src="historique.js"></script>
+<script src="carte.js"></script>
+<script src="eventail.js"></script>
+<script src="analyses.js"></script>
+<script src="miseajour.js"></script>
+</body>
+</html>
