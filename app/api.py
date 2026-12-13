@@ -429,7 +429,19 @@ class Api:
     # -- personnes -------------------------------------------------------
     @safe
     def list_persons(self, q="", filtre=""):
-        rows = self._arbre.list(q or "")
+        import re as _re
+        from .sosa import numeros
+        nums = numeros(self._arbre, self._sosa_racine())
+        m = _re.fullmatch(r"\s*(?:sosa\s*|n°\s*|#)?(\d+)\s*", q or "", _re.I)
+        if m and nums:
+            n = int(m.group(1))
+            ids = {pid for pid, ns in nums.items() if n in ns}
+            rows = [r for r in self._arbre.list("") if r["id"] in ids]
+        else:
+            rows = self._arbre.list(q or "")
+        for r in rows:
+            if r["id"] in nums:
+                r["sosa"] = nums[r["id"]][0]
         if filtre:
             ids = filtre_sources(self._arbre, filtre)
             rows = [r for r in rows if r["id"] in ids]
@@ -662,6 +674,56 @@ class Api:
             self._saisie_tmp = None
         return r
 
+    # -- numéros Sosa ------------------------------------------------------------
+    def _sosa_racine(self):
+        v = self._arbre.settings().get("sosa_racine")
+        try:
+            v = int(v) if v else None
+        except ValueError:
+            return None
+        return v if v and self._arbre.raw(v) else None
+
+    @safe
+    def sosa_definir(self, pid=None):
+        self._arbre.set_setting("sosa_racine", str(int(pid)) if pid else "")
+        return {"racine": self._sosa_racine()}
+
+    @safe
+    def sosa_liste(self):
+        from .sosa import liste
+        return liste(self._arbre, self._sosa_racine())
+
+    def _sosa_html(self, gens_max=None):
+        from datetime import datetime
+        from .sosa import liste, page_html
+        res = liste(self._arbre, self._sosa_racine())
+        if not res["racine"]:
+            raise ValueError("Choisis d'abord la personne n° 1 (sur sa fiche : « Définir comme Sosa 1 »)")
+        _, doc = page_html(res, int(gens_max) if gens_max else None)
+        out = self._dir / "impressions"
+        out.mkdir(exist_ok=True)
+        path = out / f"Ascendance Sosa {datetime.now().strftime('%Y-%m-%d %H%M%S')}.html"
+        path.write_text(doc, encoding="utf-8")
+        return path
+
+    @safe
+    def sosa_pdf(self, gens_max=None):
+        from .impression import html_to_pdf
+        html_path = self._sosa_html(gens_max)
+        dest = self._save_path("Ascendance Sosa.pdf", "PDF", "pdf")
+        if dest is None:
+            return {"cancelled": True}
+        html_to_pdf(html_path, dest)
+        self._reveal(dest)
+        return {"path": str(dest)}
+
+    @safe
+    def sosa_imprimer(self, gens_max=None):
+        import webbrowser
+        path = self._sosa_html(gens_max)
+        webbrowser.open(path.as_uri())
+        return {"path": str(path)}
+
     # -- actes à chercher ------------------------------------------------------
     @safe
     def actes_a_chercher(self, filtres=None):
@@ -700,6 +762,7 @@ class Api:
     @safe
     def export_site(self, options=None):
         from .siteweb import generer
+        from .sosa import numeros
         o = options or {}
         titre = (o.get("titre") or "").strip() or "Notre arbre généalogique"
         nom = "".join(c for c in titre if c.isalnum() or c in " -_").strip() or "Arbre"
@@ -714,7 +777,8 @@ class Api:
             parent = self._dir / "exports"
             parent.mkdir(exist_ok=True)
         r = generer(self._arbre, self._photos, parent / f"{nom} - site", titre, bool(o.get("notes", True)),
-                    bool(o.get("sources", True)), bool(o.get("masquer_vivants")), o.get("racine"))
+                    bool(o.get("sources", True)), bool(o.get("masquer_vivants")), o.get("racine"),
+                    numeros(self._arbre, self._sosa_racine()))
         self._reveal(Path(r["dossier"]) / "index.html")
         return r
 
@@ -778,6 +842,12 @@ class Api:
             raise ValueError("Personne introuvable")
         d["fiche"]["photo_url"] = self._photos.data_url(d["fiche"].get("photo"))
         d["evenements_sources"] = evenements(self._arbre, int(pid))
+        from .sosa import chemin, generation, numeros
+        rac = self._sosa_racine()
+        ns = numeros(self._arbre, rac).get(int(pid))
+        d["sosa"] = {"racine": rac, "numeros": ns or [], "chemin": chemin(ns[0]) if ns else "",
+                     "generation": generation(ns[0]) if ns else None,
+                     "racine_nom": " ".join(x for x in ((self._arbre.raw(rac) or {}).get("prenoms"), (self._arbre.raw(rac) or {}).get("nom")) if x) if rac else ""}
         for m in d["medias"]:
             m["thumb"] = self._photos.data_url(m["fichier"])
             m["principal"] = d["fiche"].get("photo") == m["fichier"]

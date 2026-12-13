@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 4.13.0
+- Numéros Sosa : sur une fiche, « Définir comme Sosa 1 » ; chaque ancêtre reçoit alors son numéro (père = 2 × n, mère = 2 × n + 1), affiché sur sa fiche avec le lien (« mère du père de… ») et la génération, et dans la liste des personnes. Les ancêtres présents plusieurs fois (implexe) ont tous leurs numéros.
+- Recherche par numéro : tape « 13 » ou « sosa 13 » dans la recherche.
+- Liste d'ascendance par Sosa (Outils, ou depuis la fiche) : classée par génération avec le nombre d'ancêtres trouvés sur le nombre possible, export PDF et impression.
+- Les numéros Sosa apparaissent aussi sur le site web de l'arbre.
+
 ## 4.12.0
 - Actes à chercher (bouton dans la colonne de gauche) : page listant tous les événements renseignés mais sans source, classés par département, commune et date, avec l'endroit où chercher (état civil ou registres paroissiaux aux archives départementales, catholicité, mairie pour les actes récents) et la table décennale à consulter. Filtres par département, type d'acte et lieu de recherche ; « Chercher » et « + source » sur chaque ligne ; la liste se met à jour dès qu'une source est ajoutée.
 - Export PDF et impression de cette liste, avec une case à cocher par acte pour aller aux archives ou à la mairie.

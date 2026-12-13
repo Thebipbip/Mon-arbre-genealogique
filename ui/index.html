@@ -159,6 +159,10 @@
   .bars .b > span:last-child { color: var(--muted); text-align: right; }
 
   /* Fenêtres */
+  .sosa-b { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:10px 0 4px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+  .sosa-n { background:var(--accent); color:#fff; border-radius:99px; padding:2px 10px; font-weight:600; white-space:nowrap; }
+  .sosa-b .r1 { display:flex; gap:10px; align-items:center; width:100%; } .sosa-b .r1 .lnk:first-of-type { margin-left:auto; } .sosa-b .r2 { width:100%; color:var(--muted); }
+  .sosa-l { float:right; font-size:11px; font-weight:600; color:var(--accent); border:1px solid var(--accent); border-radius:99px; padding:0 6px; margin-left:6px; }
   .modal-bg { position: fixed; inset: 0; background: rgba(30,28,24,.35); display: flex; align-items: center; justify-content: center; z-index: 50; }
   .modal { background: var(--panel); border-radius: 12px; width: 520px; max-width: 94vw; max-height: 90vh; overflow: auto; padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
   .modal h3 { margin: 0 0 12px; }
@@ -218,7 +222,7 @@
   <div class="menu"><button id="btnOutils">Outils ▾</button>
     <div class="menu-list" id="menuOutils">
       <a data-act="recherche">Recherche avancée</a><a data-act="stats">Statistiques</a><a data-act="branches">Statistiques par branche</a><a data-act="coherence">Contrôle de cohérence</a>
-      <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><hr>
+      <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><a data-act="sosa">Ascendance Sosa…</a><hr>
       <a data-act="taches">Liste « à faire »</a><a data-act="anniv">Anniversaires</a><a data-act="fusion">Fusionner avec une autre fiche…</a><hr>
       <a data-act="saisie">Saisie rapide d'un acte (IA)…</a><a data-act="site">Créer le site web de l'arbre…</a><hr>
       <a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
@@ -230,7 +234,7 @@
 
 <main>
   <aside id="left">
-    <input id="search" placeholder="Rechercher dans l'arbre…">
+    <input id="search" placeholder="Rechercher (nom, prénom, ou n° Sosa)…">
     <a class="lnk" id="lnkRA" style="display:block;margin:4px 0 0;font-size:12.5px">Recherche avancée…</a>
     <select id="filtreSrc" title="Filtrer selon les sources">
       <option value="">Toutes les fiches</option>
@@ -361,7 +365,7 @@ async function refreshList() {
     : `${S.status ? S.status.personnes : list.length} personne(s) dans l'arbre`;
   $('#plist').innerHTML = list.map(p => `
     <div class="item ${p.sexe} ${p.id === S.current ? 'sel' : ''}" data-id="${p.id}">
-      <div class="n">${esc(p.nom)} ${esc(p.prenoms) || (p.placeholder ? '<i>(à identifier)</i>' : '')}</div>
+      <div class="n">${esc(p.nom)} ${esc(p.prenoms) || (p.placeholder ? '<i>(à identifier)</i>' : '')}${p.sosa ? `<span class="sosa-l" title="Numéro Sosa">${p.sosa}</span>` : ''}</div>
       <div class="d">${[p.dates, p.lieu].filter(Boolean).map(esc).join(' · ')}</div>
     </div>`).join('') || '<div class="count">Aucune personne.</div>';
   $('#plist').querySelectorAll('.item').forEach(el => el.onclick = () => focusPerson(+el.dataset.id));
@@ -628,6 +632,18 @@ const lieuInput = (id, label, val, code) => `<div class="ac"><label>${label}</la
 const dateInput = (id, label, val) => `<div><label>${label}</label><input id="${id}" value="${esc(val || '')}" placeholder="${DATE_PH}"></div>`;
 const when = (a, b) => a && b ? `${a} → ${b}` : a ? `depuis ${a}` : b ? `jusqu'en ${b}` : '';
 
+function sosaBloc(d) {
+  const so = d.sosa || {}, id = d.fiche.id;
+  const bloc = (badge, texte, liens) => `<div class="sosa-b"><div class="r1">${badge}${liens}</div>${texte ? `<div class="r2">${texte}</div>` : ''}</div>`;
+  const def = `<a class="lnk" data-sosa1="${id}">Définir comme Sosa 1</a>`;
+  if (!so.racine) return bloc('<span class="count">Numéros Sosa : aucune personne de départ</span>', '', def);
+  if (so.racine === id) return bloc('<span class="sosa-n">Sosa 1</span>', 'Personne de départ de la numérotation Sosa.', `<a class="lnk" data-sosaliste="1">liste d'ascendance</a><a class="lnk" data-sosa1="0">retirer</a>`);
+  if (!so.numeros.length) return bloc(`<span class="count">Pas d'ancêtre de ${esc(so.racine_nom)} (Sosa 1)</span>`, '', def);
+  return bloc(`<span class="sosa-n">Sosa ${so.numeros.join(' et ')}</span>`,
+    `${esc(so.chemin.charAt(0).toUpperCase() + so.chemin.slice(1))} de ${esc(so.racine_nom)} · génération ${so.generation}${so.numeros.length > 1 ? ' · <b>implexe</b> : ancêtre présent plusieurs fois' : ''}`,
+    `<a class="lnk" data-sosaliste="1">liste d'ascendance</a>`);
+}
+
 function pickFile(accept, onFile) {
   const inp = document.createElement('input');
   inp.type = 'file'; inp.accept = accept; inp.className = 'hidden';
@@ -677,6 +693,7 @@ function renderFiche() {
       <div class="btns"><button class="small" id="btnPhoto">${p.photo_url ? 'Changer la photo' : 'Ajouter une photo'}</button>
         ${p.photo_url ? '<button class="small" id="btnPhotoDel">Ne plus l\'afficher</button>' : ''}</div>
     </div>
+    ${sosaBloc(d)}
     ${formHtml(p, 'f', true)}
     <div class="actions">
       <button class="primary" id="btnSave">Enregistrer</button>
@@ -774,6 +791,11 @@ function renderFiche() {
   pane.querySelectorAll('[data-media]').forEach(el => el.onclick = () => openMedia(+el.dataset.media));
   pane.querySelectorAll('[data-main]').forEach(el => el.onclick = () => guard(async () => { await call('set_main_photo', +el.dataset.main); reload(); }));
   pane.querySelectorAll('[data-mdel]').forEach(el => el.onclick = () => confirmBox('Supprimer ce document de la fiche ?', async () => { await call('delete_media', +el.dataset.mdel); reload(); }));
+  pane.querySelectorAll('[data-sosa1]').forEach(el => el.onclick = () => guard(async () => {
+    await call('sosa_definir', +el.dataset.sosa1 || null); toast(+el.dataset.sosa1 ? 'Numéros Sosa calculés à partir de cette personne' : 'Numérotation Sosa retirée');
+    await refreshAll(); focusPerson(p.id, false);
+  }));
+  pane.querySelectorAll('[data-sosaliste]').forEach(el => el.onclick = () => openSosa());
   pane.querySelectorAll('[data-saisie]').forEach(el => el.onclick = () => openSaisieActe(p.id));
   pane.querySelectorAll('[data-ocr]').forEach(el => el.onclick = () => openOCR(+el.dataset.ocr, p.id));
   pane.querySelectorAll('[data-medit]').forEach(el => el.onclick = () => openMediaModal(d.medias.find(x => x.id === +el.dataset.medit)));
@@ -1503,6 +1525,7 @@ async function init() {
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
   document.addEventListener('click', () => menu.classList.remove('open'));
   const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), taches: () => openListeAFaire(), anniv: () => openAnniversaires(), recherche: () => openRecherche(), branches: need((id) => openBranches(id)), fusion: need((id) => choisirPourFusion(id)),
+    sosa: () => openSosa(),
     saisie: () => openSaisieActe(S.current || null), site: () => openSiteWeb(),
     backups: () => openSauvegardes(), maj: () => verifierMiseAJour(true), folder: () => guard(() => call('open_data_folder')) };
   menu.querySelectorAll('[data-act]').forEach(a => a.onclick = () => { menu.classList.remove('open'); acts[a.dataset.act](); });
@@ -1537,5 +1560,6 @@ if (new URLSearchParams(location.search).has('dev')) window.addEventListener('lo
 <script src="outils3.js"></script>
 <script src="saisie.js"></script>
 <script src="actes.js"></script>
+<script src="sosa.js"></script>
 </body>
 </html>

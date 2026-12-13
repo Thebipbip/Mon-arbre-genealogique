@@ -19,7 +19,7 @@ def _vivant_probable(p):
     return not (p.get("deces_date") or p.get("inhum_date") or p.get("deces_lieu")) and (not yn or date.today().year - yn < 100)
 
 
-def generer(arbre, photos, dest: Path, titre="", notes=True, sources=True, masquer_vivants=False, racine=None):
+def generer(arbre, photos, dest: Path, titre="", notes=True, sources=True, masquer_vivants=False, racine=None, sosa=None):
     dest = Path(dest)
     if dest.exists():
         shutil.rmtree(dest)
@@ -71,6 +71,8 @@ def generer(arbre, photos, dest: Path, titre="", notes=True, sources=True, masqu
             if p.get(f"{pre}_date") or p.get(f"{pre}_lieu"):
                 d["ev"].append([lib, iso_to_display(p.get(f"{pre}_date") or ""), p.get(f"{pre}_lieu") or "",
                                 p.get(f"{pre}_date") or ""])
+        if sosa and i in sosa:
+            d["sosa"] = sosa[i]
         d["vies"] = [[("Profession" if e["type"] == "profession" else "Domicile"), e["valeur"] or "",
                       year_of(e["date_debut"] or ""), year_of(e["date_fin"] or ""), e["lieu"] or ""] for e in ev.get(i, [])]
         if notes and p.get("notes"):
@@ -144,7 +146,7 @@ const pe=P[p.pere],me=P[p.mere],gp=x=>x?[P[x.pere],P[x.mere]]:[null,null];const[
 const fr=D.personnes.filter(x=>x.id!==p.id&&((p.pere&&x.pere===p.pere)||(p.mere&&x.mere===p.mere)));
 m.innerHTML=`<div class="fiche"><div>${p.ph?`<img class="ph" src="photos/${e(p.ph[0])}" onclick="lb(this.src)">${p.ph.length>1?`<div class="mini">${p.ph.slice(1).map(f=>`<img src="photos/m_${e(f)}" onclick="lb('photos/${e(f)}')">`).join('')}</div>`:''}`:''}
 <div class="carte" style="margin-top:12px"><h3>Ascendance</h3><div class="ped">${carte(gpp)}${carte(gpm)}<div class="par">${carte(pe)}</div>${carte(gmp)}${carte(gmm)}<div class="par">${carte(me)}</div></div></div></div>
-<div><h2>${e(nm(p))}</h2><div class="sous">${e([an(p),p.usage&&('nom d\'usage '+p.usage),p.surnom&&('dit '+p.surnom),p.autres].filter(Boolean).join(' · '))}</div>
+<div><h2>${e(nm(p))}</h2><div class="sous">${p.sosa?`<b>Sosa ${p.sosa.join(' et ')}</b> · `:''}${e([an(p),p.usage&&('nom d\'usage '+p.usage),p.surnom&&('dit '+p.surnom),p.autres].filter(Boolean).join(' · '))}</div>
 ${(p.ev||[]).length?`<div class="carte"><h3>Événements</h3><table>${p.ev.map(x=>`<tr><td class="l">${e(x[0])}</td><td>${e([x[1],x[2]&&('à '+x[2])].filter(Boolean).join(' '))}</td></tr>`).join('')}${(p.vies||[]).map(x=>`<tr><td class="l">${e(x[0])}</td><td>${e(x[1])}${x[2]||x[3]?` <span class="d">(${x[2]||'?'}${x[3]?'–'+x[3]:''})</span>`:''}${x[4]?' · '+e(x[4]):''}</td></tr>`).join('')}</table></div>`:''}
 <div class="carte"><h3>Famille</h3><table>${pe||me?`<tr><td class="l">Parents</td><td>${[pe,me].filter(Boolean).map(x=>`<a href="#p${x.id}">${e(nm(x))}</a> <span class="d">${e(an(x))}</span>`).join('<br>')}</td></tr>`:''}
 ${(p.un||[]).map(u=>`<tr><td class="l">Union</td><td><a href="#p${u[0]}">${e(nm(P[u[0]]))}</a> <span class="d">${e(an(P[u[0]]))}</span>${u[1]||u[2]?`<br><span class="d">mariage ${e([u[1],u[2]&&('à '+u[2])].filter(Boolean).join(' '))}${u[3]?' · divorce '+e(u[3]):''}</span>`:''}</td></tr>`).join('')}
