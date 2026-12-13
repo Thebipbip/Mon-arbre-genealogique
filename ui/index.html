@@ -219,7 +219,7 @@
     <div class="menu-list" id="menuOutils">
       <a data-act="recherche">Recherche avancée</a><a data-act="stats">Statistiques</a><a data-act="branches">Statistiques par branche</a><a data-act="coherence">Contrôle de cohérence</a>
       <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><hr>
-      <a data-act="taches">Liste « à faire »</a><a data-act="fusion">Fusionner avec une autre fiche…</a><hr>
+      <a data-act="taches">Liste « à faire »</a><a data-act="anniv">Anniversaires</a><a data-act="fusion">Fusionner avec une autre fiche…</a><hr>
       <a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
     </div></div>
   <button id="btnPrint">Imprimer / Exporter</button>
@@ -1309,6 +1309,9 @@ function openPrint() {
         <option value="descendance">Descendance (enfants, petits-enfants… avec conjoints)</option>
         <option value="eventail">Éventail (demi-cercle, numéros Sosa)</option>
         <option value="eventail360">Éventail (cercle complet)</option>
+        <option value="fiche">Fiche individuelle (la personne choisie)</option>
+        <option value="familiale">Fiche familiale (couple et enfants)</option>
+        <option value="liste-desc">Liste détaillée des descendants (dates, lieux, métiers, conjoints)</option>
         <option value="livre">Livre de famille — ascendance (une page par personne)</option>
         <option value="livre-desc">Livre de famille — descendance (une page par personne)</option></select></div>
       <div><label>Générations</label><select id="pGens">${[3,4,5,6,7].map(g => `<option ${g === 5 ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
@@ -1392,7 +1395,19 @@ function openSettings() {
       Autoriser les recherches en ligne (Open Archives, Gallica, Wikidata), lancées seulement à ta demande</label>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="sMaj" style="width:auto" ${r.maj_auto !== '0' ? 'checked' : ''}>
       Rechercher les mises à jour au démarrage (version actuelle : ${esc(S.status.version || '')})</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="sAnniv" style="width:auto" ${r.anniv_demarrage !== '0' ? 'checked' : ''}>
+      Signaler au démarrage les anniversaires du jour (naissances, mariages, décès de l'arbre)</label>
     <label>Propositions affichées par catégorie</label><input type="number" id="sMax" min="5" max="500" value="${esc(r.max_props)}" style="width:120px">
+    <h4>Lecture des actes manuscrits par IA (Google Gemini)</h4>
+    <p class="count">Crée une clé sur Google AI Studio (aistudio.google.com, menu « Get API key »), puis colle-la ici. Elle reste sur cet ordinateur (hors sauvegardes et exports). Les images transcrites sont envoyées à Google.</p>
+    <div style="display:flex;gap:8px;align-items:center"><input type="password" id="sCle" placeholder="${'Clé Gemini'}" style="flex:1" autocomplete="off">
+      <button id="sCleOk">Enregistrer et tester</button><button id="sCleDel">Retirer</button></div>
+    <p class="count" id="sCleEtat">…</p>
+    <h4>Copie de sécurité dans un dossier synchronisé</h4>
+    <p class="count">Choisis un dossier OneDrive, Google Drive, Dropbox ou iCloud : à chaque démarrage, une copie de l'arbre (les 10 dernières) et les nouvelles photos y sont déposées.</p>
+    <div style="display:flex;gap:8px;align-items:center"><input id="sSync" placeholder="Aucun dossier choisi" style="flex:1">
+      <button id="sSyncChoix">Choisir…</button><button id="sSyncGo">Copier maintenant</button></div>
+    <p class="count" id="sSyncEtat"></p>
     <h4>Base INSEE</h4>
     <p class="count">Dossier des données : ${esc(S.status.dossier)}</p>
     <div class="actions">
@@ -1404,11 +1419,22 @@ function openSettings() {
   $('#cancel', m).onclick = closeModal;
   $('#sReinstall', m).onclick = () => guard(async () => { await call('install_insee'); closeModal(); refreshStatus(); });
   $('#sComp', m).onclick = () => guard(async () => { await call('install_complements'); closeModal(); toast('Installation des données complémentaires lancée'); pollComplements(); });
+  const majIA = (e) => { $('#sCleEtat', m).textContent = e.active ? `Clé enregistrée (${e.cle_masquee}) — modèle : ${e.modele || 'automatique'}` : 'Aucune clé : la transcription par IA est désactivée.'; };
+  call('ia_etat').then(majIA).catch(() => {});
+  $('#sCleOk', m).onclick = () => guard(async () => { $('#sCleEtat', m).textContent = 'Test de la clé…'; const r = await call('ia_enregistrer', $('#sCle', m).value); $('#sCle', m).value = ''; majIA(await call('ia_etat')); toast('Clé Gemini valide (' + r.modele + ')'); });
+  $('#sCleDel', m).onclick = () => guard(async () => { await call('ia_enregistrer', ''); majIA(await call('ia_etat')); });
+  const majSync = (e) => { S._syncDossier = e.dossier || ''; $('#sSync', m).value = e.dossier || '';
+    $('#sSyncEtat', m).textContent = !e.dossier ? '' : e.ok === false ? 'Dernière copie impossible : ' + e.erreur : e.fichier ? `Dernière copie : ${e.fichier.split(/[\\/]/).pop()} (${e.photos_copiees} nouvelle(s) photo(s))` : 'Copie au prochain démarrage, ou « Copier maintenant ».'; };
+  call('sync_etat').then(majSync).catch(() => {});
+  $('#sSyncChoix', m).onclick = () => guard(async () => { const r = await call('sync_choisir'); if (!r.cancelled) { majSync(await call('sync_etat')); toast('Copie effectuée'); } });
+  $('#sSyncGo', m).onclick = () => guard(async () => { if ($('#sSync', m).value.trim() !== S._syncDossier) await call('sync_definir', $('#sSync', m).value); await call('sync_maintenant'); majSync(await call('sync_etat')); toast('Copie effectuée'); });
   $('#ok', m).onclick = () => guard(async () => {
     await call('set_setting', 'nom_flou', $('#sFlou', m).checked ? '1' : '0');
     await call('set_setting', 'max_props', $('#sMax', m).value || '25');
     await call('set_setting', 'en_ligne', $('#sOnline', m).checked ? '1' : '0');
     await call('set_setting', 'maj_auto', $('#sMaj', m).checked ? '1' : '0');
+    await call('set_setting', 'anniv_demarrage', $('#sAnniv', m).checked ? '1' : '0');
+    if ($('#sSync', m).value.trim() !== (S._syncDossier || '')) await call('sync_definir', $('#sSync', m).value);
     S.src = null;
     closeModal(); await refreshStatus(); S.props = {}; loadProps();
   });
@@ -1460,7 +1486,7 @@ async function init() {
   const menu = $('#btnOutils').parentElement;
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
   document.addEventListener('click', () => menu.classList.remove('open'));
-  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), taches: () => openListeAFaire(), recherche: () => openRecherche(), branches: need((id) => openBranches(id)), fusion: need((id) => choisirPourFusion(id)),
+  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), taches: () => openListeAFaire(), anniv: () => openAnniversaires(), recherche: () => openRecherche(), branches: need((id) => openBranches(id)), fusion: need((id) => choisirPourFusion(id)),
     backups: () => openSauvegardes(), maj: () => verifierMiseAJour(true), folder: () => guard(() => call('open_data_folder')) };
   menu.querySelectorAll('[data-act]').forEach(a => a.onclick = () => { menu.classList.remove('open'); acts[a.dataset.act](); });
   let st;
@@ -1473,6 +1499,7 @@ async function init() {
   initHistorique();
   if (S.status && S.status.version) $('#verApp').textContent = 'version ' + S.status.version;
   setTimeout(() => verifierMiseAJour(false), 4000);
+  if (S.status && S.status.reglages && S.status.reglages.anniv_demarrage !== '0') setTimeout(() => annivDuJour(), 2500);
 }
 
 let started = false;

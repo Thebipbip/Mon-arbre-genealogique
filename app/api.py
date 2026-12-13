@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import traceback
 
 from .arbre import Arbre
@@ -55,6 +56,11 @@ class Api:
             self._hist.auto_backup()
         except Exception:
             traceback.print_exc()
+        from .ia import IA
+        self._ia = IA(self._dir)
+        self._sync_etat = {}
+        if self._arbre.settings().get("dossier_sync"):
+            threading.Thread(target=self._sync_auto, daemon=True).start()
 
     # -- carte des lieux ---------------------------------------------------
     def _get_carte(self):
@@ -578,6 +584,83 @@ class Api:
     def save_transcription(self, mid, texte):
         self._arbre._x("UPDATE media SET notes = ? WHERE id = ?", (texte or "", int(mid)))
         return True
+
+    # -- IA (Gemini) ------------------------------------------------------------
+    @safe
+    def ia_etat(self):
+        return self._ia.etat()
+
+    @safe
+    def ia_enregistrer(self, cle):
+        if not (cle or "").strip():
+            return self._ia.enregistrer("", "")
+        return self._ia.tester(cle)
+
+    @safe
+    def ia_transcrire(self, mid):
+        m = self._arbre.media_item(int(mid))
+        if not m:
+            raise ValueError("Document introuvable")
+        return {**self._ia.transcrire(self._photos.path(m["fichier"])), "notes": m.get("notes") or ""}
+
+    @safe
+    @annulable
+    def ajouter_temoins_ia(self, pid, champ, personnes):
+        n = 0
+        for x in personnes or []:
+            role = {"parrain": "parrain", "marraine": "marraine", "témoin": "temoin", "temoin": "temoin",
+                    "déclarant": "declarant", "declarant": "declarant", "officiant": "officiant"}.get((x.get("role") or "").lower())
+            if not role or not (x.get("nom") or x.get("prenoms")):
+                continue
+            self._arbre.save_temoin(int(pid), {"champ": champ, "role": role, "nom": x.get("nom", ""),
+                                               "prenoms": x.get("prenoms", ""), "age": x.get("age", ""),
+                                               "profession": x.get("profession", ""), "domicile": x.get("domicile", ""),
+                                               "lien": x.get("lien", ""), "notes": "Lu par l'IA, à vérifier"})
+            n += 1
+        return {"ajoutes": n}
+
+    # -- anniversaires ----------------------------------------------------------
+    @safe
+    def anniversaires(self, jours=7):
+        from .anniversaires import anniversaires
+        return anniversaires(self._arbre, int(jours))
+
+    # -- dossier synchronisé ----------------------------------------------------
+    def _sync_auto(self):
+        from .synchro import copier
+        try:
+            time.sleep(5)
+            self._sync_etat = {"ok": True, **copier(self._arbre, self._dir, self._arbre.settings().get("dossier_sync"))}
+        except Exception as e:  # noqa: BLE001
+            self._sync_etat = {"ok": False, "erreur": str(e)}
+
+    @safe
+    def sync_etat(self):
+        return {"dossier": self._arbre.settings().get("dossier_sync", ""), **self._sync_etat}
+
+    @safe
+    def sync_choisir(self):
+        win = getattr(self, "_window", None)
+        if win is None:
+            raise ValueError("Choix de dossier indisponible ici")
+        import webview
+        res = win.create_file_dialog(webview.FOLDER_DIALOG)
+        if not res:
+            return {"cancelled": True}
+        dossier = res[0] if isinstance(res, (list, tuple)) else res
+        self._arbre.set_setting("dossier_sync", str(dossier))
+        return self.sync_maintenant()["data"]
+
+    @safe
+    def sync_definir(self, dossier):
+        self._arbre.set_setting("dossier_sync", (dossier or "").strip())
+        return True
+
+    @safe
+    def sync_maintenant(self):
+        from .synchro import copier
+        self._sync_etat = {"ok": True, **copier(self._arbre, self._dir, self._arbre.settings().get("dossier_sync"))}
+        return self._sync_etat
 
     @safe
     def frise(self, pid):

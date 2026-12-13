@@ -133,12 +133,46 @@
     const m = modal(`<h3>Lire le texte — ${esc(md.titre || 'document')}</h3>
       <p class="count" id="ocrInfo">Lecture en cours… (quelques secondes par page)</p>
       <textarea class="ocr-t" id="ocrT" placeholder="Le texte reconnu apparaîtra ici. Tu peux le corriger avant de l'enregistrer.">${esc(md.notes || '')}</textarea>
+      <div class="actions" style="margin:6px 0"><button id="ocrIA">Transcrire avec l'IA (Gemini)</button><button id="ocrLoc">Lecture rapide hors ligne</button></div>
+      <div id="ocrX"></div>
       <div class="actions"><button class="primary" id="ocrSave">Enregistrer la transcription</button><button id="ocrSrc">Créer une source avec ce texte</button><button id="ocrCopy">Copier</button><span class="spacer"></span><button onclick="closeModal()">Fermer</button></div>
-      <p class="count">Bon résultat sur un texte imprimé ou tapé à la machine (livret de famille, acte récent, journal). L'écriture manuscrite ancienne est mal reconnue : corrige ou tape la transcription.</p>`);
+      <p class="count">« Transcrire avec l'IA » : pour les actes manuscrits (clé Gemini à ajouter dans les Réglages ; l'image est envoyée à Google). « Lecture rapide hors ligne » : pour le texte imprimé ou tapé à la machine. Dans les deux cas, relis avant d'enregistrer.</p>`);
     m.style.width = 'min(860px, 95vw)';
     $('#ocrCopy', m).onclick = () => navigator.clipboard && navigator.clipboard.writeText($('#ocrT', m).value).then(() => toast('Copié'));
     $('#ocrSave', m).onclick = () => guard(async () => { await call('save_transcription', mid, $('#ocrT', m).value); toast('Transcription enregistrée'); closeModal(); focusPerson(pid, false); });
     $('#ocrSrc', m).onclick = () => { const t = $('#ocrT', m).value; closeModal(); openCitationModal(S.detail.fiche, S.detail, { titre: md.titre || 'Document', notes: t, media_id: mid }); };
+    const ia = await call('ia_etat').catch(() => ({ active: false }));
+    if (!ia.active) { $('#ocrIA', m).title = 'Ajoute ta clé Gemini dans les Réglages'; }
+    $('#ocrIA', m).onclick = async () => {
+      if (!ia.active) return toast('Ajoute d\'abord ta clé Gemini dans les Réglages', true);
+      $('#ocrInfo', m).textContent = 'Transcription par l\'IA en cours… (10 à 60 secondes)';
+      $('#ocrIA', m).disabled = true;
+      try {
+        const r = await call('ia_transcrire', mid);
+        const deja = $('#ocrT', m).value.trim();
+        if (deja && !confirm('Remplacer la transcription actuelle par celle de l\'IA ?')) { $('#ocrIA', m).disabled = false; return; }
+        $('#ocrT', m).value = r.transcription || '';
+        $('#ocrInfo', m).textContent = `Transcrit par ${r.modele}. Les mots incertains sont marqués [?]. Relis et corrige avant d'enregistrer.` + (r.remarques ? ' Remarques : ' + r.remarques : '');
+        const ps = (r.personnes || []);
+        const tem = ps.filter(x => /parrain|marraine|témoin|temoin|déclarant|declarant|officiant/i.test(x.role || ''));
+        $('#ocrX', m).innerHTML = ps.length ? `<div class="note"><b>Informations lues</b> — ${esc([r.type_acte, r.date_acte, r.lieu].filter(Boolean).join(' · '))}<br>
+          ${ps.map(x => `${esc(x.role || '')} : <b>${esc([x.prenoms, x.nom].filter(Boolean).join(' '))}</b>${[x.age && x.age + ' ans', x.profession, x.domicile, x.lien].filter(Boolean).map(v => ' · ' + esc(v)).join('')}`).join('<br>')}
+          ${tem.length ? `<div class="actions" style="margin-top:6px"><select id="ocrCh"><option value="bapteme">sur l'acte de baptême</option><option value="naissance">sur l'acte de naissance</option><option value="mariage">sur l'acte de mariage</option><option value="deces">sur l'acte de décès</option><option value="inhumation">sur l'acte de sépulture</option></select><button id="ocrTem">Ajouter ${tem.length} parrain(s), marraine(s) ou témoin(s) à la fiche</button></div>` : ''}</div>` : '';
+        const ch = $('#ocrCh', m);
+        if (ch) {
+          const t = (r.type_acte || '').toLowerCase();
+          ch.value = /mariage/.test(t) ? 'mariage' : /décès|deces/.test(t) ? 'deces' : /sépulture|sepulture|inhum/.test(t) ? 'inhumation' : /naissance/.test(t) ? 'naissance' : 'bapteme';
+          $('#ocrTem', m).onclick = () => guard(async () => { const q = await call('ajouter_temoins_ia', pid, ch.value, tem); toast(q.ajoutes + ' ajouté(s) à la fiche (à vérifier)'); $('#ocrTem', m).disabled = true; });
+        }
+      } catch (e) { $('#ocrInfo', m).textContent = 'Transcription par IA impossible : ' + (e.message || e); }
+      $('#ocrIA', m).disabled = false;
+    };
+    $('#ocrLoc', m).onclick = () => lireLocal();
+    if (md.notes) { $('#ocrInfo', m).textContent = 'Transcription enregistrée. Tu peux la relancer avec l\'IA ou la lecture rapide.'; return; }
+    if (ia.active && md.type === 'document') { $('#ocrInfo', m).textContent = 'Document manuscrit ? Utilise « Transcrire avec l\'IA ». Texte imprimé ? « Lecture rapide hors ligne ».'; return; }
+    lireLocal();
+    async function lireLocal() {
+    $('#ocrInfo', m).textContent = 'Lecture en cours… (quelques secondes par page)';
     try {
       const r = await call('ocr_media', mid);
       const deja = $('#ocrT', m).value.trim();
@@ -152,5 +186,32 @@
     } catch (e) {
       $('#ocrInfo', m).textContent = 'Lecture automatique impossible : ' + (e.message || e) + '. Tu peux taper la transcription toi-même.';
     }
+    }
+  };
+
+  // ------------------------------------------------------------ anniversaires
+  const ICO = { naissance: '🎂', mariage: '💍', deces: '🕯️' };
+  window.openAnniversaires = async function (jours) {
+    jours = jours || 7;
+    const l = await call('anniversaires', jours).catch(() => []);
+    const m = modal(`<div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0;flex:1">Anniversaires de l'arbre</h3>
+      ${[[1, "Aujourd'hui"], [7, '7 jours'], [31, '31 jours']].map(([j, t]) => `<button class="chip ${j === jours ? 'on' : ''}" data-j="${j}">${t}</button>`).join('')}<button class="small" onclick="closeModal()">Fermer</button></div>
+      <div style="margin-top:10px">${l.map(x => `<div class="ta-it"><span class="ta-st">${x.dans === 0 ? "aujourd'hui" : x.jour_aff}</span>
+        <span class="tt">${ICO[x.type] || ''} <a class="lnk" style="margin:0" data-goto="${x.person_id}">${esc(x.titre)}</a>
+        <br><span class="count">il y a ${x.ans} ans${x.rond ? ' 🎉' : ''} — ${x.annee}${x.lieu ? ' · ' + esc(x.lieu) : ''}</span></span></div>`).join('') || '<p class="count">Aucun anniversaire sur cette période (seules les dates complètes, au jour près, sont prises en compte).</p>'}</div>`);
+    m.style.width = 'min(640px, 94vw)';
+    m.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { closeModal(); openAnniversaires(+b.dataset.j); });
+    m.querySelectorAll('[data-goto]').forEach(a => a.onclick = () => { closeModal(); focusPerson(+a.dataset.goto); });
+  };
+  window.annivDuJour = async function () {
+    const l = await call('anniversaires', 1).catch(() => []);
+    if (!l.length) return;
+    const x = l[0];
+    const b = document.createElement('div');
+    b.className = 'toast'; b.style.cssText = 'cursor:pointer;max-width:520px;bottom:100px';
+    b.innerHTML = `${ICO[x.type] || ''} Aujourd'hui, il y a ${x.ans} ans : ${esc(x.titre.charAt(0).toLowerCase() + x.titre.slice(1))}${l.length > 1 ? ` (+${l.length - 1} autre${l.length > 2 ? 's' : ''})` : ''}`;
+    b.onclick = () => { b.remove(); openAnniversaires(1); };
+    document.body.appendChild(b);
+    setTimeout(() => b.remove(), 12000);
   };
 })();

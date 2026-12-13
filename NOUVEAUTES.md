@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 4.10.0
+- Transcription des actes manuscrits par IA (Google Gemini) : ajoute ta clé dans les Réglages, puis « lire le texte » › « Transcrire avec l'IA » sur un acte scanné. Transcription ligne par ligne (mots douteux marqués [?]) et informations lues (type d'acte, date, lieu, parents, parrain, marraine, témoins), avec ajout des parrains, marraines et témoins à la fiche.
+- Rapports imprimables (Imprimer / Exporter) : fiche individuelle, fiche familiale (couple, parents, enfants), liste détaillée des descendants (dates, lieux, métiers, conjoints).
+- Anniversaires (Outils) : naissances, mariages et décès d'aujourd'hui, des 7 ou 31 prochains jours, avec « il y a N ans » ; rappel du jour au démarrage (option dans les Réglages).
+- Copie de sécurité dans un dossier synchronisé (OneDrive, Google Drive, Dropbox, iCloud) : choisi dans les Réglages ; à chaque démarrage, copie de l'arbre (10 dernières) et des nouvelles photos.
+
 ## 4.9.0
 - Glisser-déposer : dépose une ou plusieurs photos, images d'actes ou PDF sur une fiche ou sur une personne de la vue famille ; choix « photos » ou « documents ».
 - Recherche avancée (lien sous la recherche, ou Outils) : nom, prénom, sexe, années de naissance et de décès, commune et type d'événement, département, profession, avec ou sans photo, sans source, lien INSEE ; export du résultat en tableau CSV (Excel).

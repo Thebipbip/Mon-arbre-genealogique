@@ -193,6 +193,15 @@ def build_html(arbre, pid, kind="ascendance", gens=5, fmt="A4", for_pdf=False):
         raise ValueError("Personne introuvable")
     gens = max(2, min(int(gens), 7))
     fmt = fmt if fmt in FORMATS else "A4"
+    if kind == "fiche":
+        from .livre import page_html_livre
+        return page_html_livre(arbre, pid, gens, "fiche", for_pdf)
+    if kind == "familiale":
+        from .rapports import fiche_familiale
+        return fiche_familiale(arbre, pid, for_pdf)
+    if kind == "liste-desc":
+        from .rapports import liste_descendants
+        return liste_descendants(arbre, pid, gens, for_pdf)
     if str(kind).startswith("livre"):
         from .livre import page_html_livre
         return page_html_livre(arbre, pid, gens, "descendance" if kind == "livre-desc" else "ascendance", for_pdf)

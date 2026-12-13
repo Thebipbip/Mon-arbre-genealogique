@@ -49,7 +49,8 @@ def page_html_livre(arbre, pid, gens=4, sens="ascendance", for_pdf=False):
     if not racine:
         raise ValueError("Personne introuvable")
     gens = max(2, min(int(gens), 7))
-    liste = personnes(arbre, pid, sens, gens)
+    seul = sens == "fiche"
+    liste = [("", racine)] if seul else personnes(arbre, pid, sens, gens)
     num_of = {p["id"]: n for n, p in liste}
 
     def ref(p):
@@ -58,18 +59,20 @@ def page_html_livre(arbre, pid, gens=4, sens="ascendance", for_pdf=False):
         n = num_of.get(p["id"])
         return f"{_e(_nom(p))} <span class='m'>{_e(_ans(p))}</span>" + (f" <span class='num'>→ n° {n}</span>" if n else "")
 
-    titre = f"Livre de famille — {'ascendance' if sens != 'descendance' else 'descendance'} de {_nom(racine)}"
+    titre = (f"Fiche individuelle — {_nom(racine)}" if seul else
+             f"Livre de famille — {'ascendance' if sens != 'descendance' else 'descendance'} de {_nom(racine)}")
     pages = []
     # couverture
     photo = arbre.thumb_url(racine.get("photo")) if racine.get("photo") else None
-    pages.append(f"""<section class="couv"><div class="cadre">
+    if not seul:
+      pages.append(f"""<section class="couv"><div class="cadre">
       {f'<img class="cph" src="{photo}">' if photo else ''}
       <div class="t1">Livre de famille</div><div class="t2">{'Ascendance' if sens != 'descendance' else 'Descendance'} de</div>
       <div class="t3">{_e(_nom(racine))}</div><div class="t4">{_e(_ans(racine))}</div>
       <div class="t5">{len(liste)} personnes · {gens} générations</div>
       <div class="t6">Édité le {date.today().strftime('%d/%m/%Y')} avec Mon arbre généalogique</div></div></section>""")
     # sommaire par génération
-    gen_of = (lambda n: int(n).bit_length()) if sens != "descendance" else (lambda n: n.count(".") + 1)
+    gen_of = (lambda n: int(n).bit_length() if n else 1) if sens != "descendance" else (lambda n: n.count(".") + 1)
     noms_gen = {1: "La personne", 2: "Parents", 3: "Grands-parents", 4: "Arrière-grands-parents"} if sens != "descendance" \
         else {1: "Ancêtre", 2: "Enfants", 3: "Petits-enfants", 4: "Arrière-petits-enfants"}
     som, g0 = [], None
@@ -79,7 +82,8 @@ def page_html_livre(arbre, pid, gens=4, sens="ascendance", for_pdf=False):
             som.append(f"<h3>Génération {g} — {noms_gen.get(g, f'{g - 1}e génération')}</h3>")
             g0 = g
         som.append(f"<div class='ligne'><span class='num'>{n}</span> {_e(_nom(p))} <span class='m'>{_e(_ans(p))}</span></div>")
-    pages.append(f"<section class='page'><h2>Sommaire</h2><div class='som'>{''.join(som)}</div></section>")
+    if not seul:
+        pages.append(f"<section class='page'><h2>Sommaire</h2><div class='som'>{''.join(som)}</div></section>")
     # une page par personne
     for n, p in liste:
         d = arbre.detail(p["id"])
@@ -117,7 +121,7 @@ def page_html_livre(arbre, pid, gens=4, sens="ascendance", for_pdf=False):
         src = "".join(f"<li><b>{_e(CHAMPS.get(c['champ'], c['champ']))}</b> — {_e(c['titre'])}"
                       f"{(' · ' + _e(c['cote'])) if c['cote'] else ''}</li>" for c in d["citations"])
         pages.append(f"""<section class="page pers">
-          <div class="tete"><div class="nb">{n}</div><div><h2>{_e(_nom(f))}</h2><div class="m">{_e(_ans(f))}
+          <div class="tete">{f'<div class="nb">{n}</div>' if n else ''}<div><h2>{_e(_nom(f))}</h2><div class="m">{_e(_ans(f))}
           {(' · ' + ' · '.join(ident)) if ident else ''}</div></div>{f'<img class="ph" src="{ph}">' if ph else ''}</div>
           {f'<h4>Chronologie</h4><table class="chr">{lignes}</table>' if lignes else ''}
           {f'<h4>Famille</h4>{"".join(fam)}' if fam else ''}

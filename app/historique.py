@@ -474,6 +474,7 @@ def _lbl_decide(a, pid, kind=None, rkey=None, action=None, *_):
 
 #: nom de la méthode d'Api → fonction(arbre, *args) → libellé de l'action (calculé AVANT l'action)
 MUTATIONS = {
+    "ajouter_temoins_ia": lambda a, pid, *_: f"Témoins lus par l'IA pour {nom_de(a, pid)}",
     "save_transcription": lambda a, mid, *_: "Transcription d'un document",
     "save_tache": lambda a, form, *_: f"Tâche « {(form or {}).get('titre', '')} »",
     "delete_tache": lambda a, tid, *_: "Suppression d'une tâche",
