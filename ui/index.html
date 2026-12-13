@@ -212,6 +212,7 @@
   <span id="chip" class="chip off">Base INSEE…</span>
   <div class="spacer"></div>
   <button id="btnUndo" disabled>↶ Annuler</button>
+  <button id="btnArbre">Arbre complet</button>
   <button id="btnCarte">Carte</button>
   <button id="btnEventail">Éventail</button>
   <div class="menu"><button id="btnOutils">Outils ▾</button>
@@ -1452,6 +1453,7 @@ async function init() {
   $('#btnImport').onclick = openImport;
   const need = (fn) => () => S.current ? fn(S.current) : toast('Sélectionne d\'abord une personne', true);
   $('#btnCarte').onclick = () => openCarte(S.current);
+  $('#btnArbre').onclick = () => openArbreComplet(S.current);
   $('#btnEventail').onclick = need((id) => openEventail(id));
   const menu = $('#btnOutils').parentElement;
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
@@ -1483,5 +1485,6 @@ if (new URLSearchParams(location.search).has('dev')) window.addEventListener('lo
 <script src="miseajour.js"></script>
 <script src="frise.js"></script>
 <script src="outils2.js"></script>
+<script src="arbrecomplet.js"></script>
 </body>
 </html>

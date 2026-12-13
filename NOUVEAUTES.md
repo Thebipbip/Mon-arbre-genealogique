@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.8.0
+- Arbre complet interactif (bouton « Arbre complet ») : tout l'arbre sur une seule vue, disposé automatiquement génération par génération ; zoom à la molette, déplacement à la souris, bouton « tout voir » ; recherche d'une personne (mise en évidence et centrage) ; affichage de tout l'arbre ou seulement des ancêtres et descendants de la personne choisie ; clic sur une case pour ouvrir sa fiche ; enregistrement en image SVG.
+
 ## 4.7.0
 - Fusion de doublons : bouton « Fusionner… » sur la fiche, menu Outils, ou bouton « Fusionner » sur les doublons du contrôle de cohérence. Les deux fiches côte à côte, choix de la bonne valeur champ par champ ; tous les liens (parents, conjoints, enfants, sources, photos, témoins, tâches) sont conservés. Annulable avec Ctrl+Z.
 - Liste « à faire » : tâches par personne (à faire, demandé, trouvé, abandonné, prioritaire), vue d'ensemble dans Outils, ajout direct depuis « Chercher l'acte ».

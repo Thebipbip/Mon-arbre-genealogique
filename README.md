@@ -21,3 +21,8 @@ Installation depuis les sources : voir `INSTALLATION.txt` (scripts `installer.ba
    la proposent au démarrage suivant.
 
 Les données de l'utilisateur (arbre, photos) ne sont jamais dans ce dépôt : elles restent sur son ordinateur.
+
+## Bibliothèques incluses
+
+- Leaflet (BSD-2) pour la carte, `ui/vendor/leaflet`.
+- elkjs / Eclipse Layout Kernel (EPL-2.0) pour la disposition de l'arbre complet, `ui/vendor/elk`.

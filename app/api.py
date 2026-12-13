@@ -12,6 +12,7 @@ from .communes import Communes
 from .sourcage import ajouter_citations_insee, chercher_acte, evenements, filtre as filtre_sources
 from .miseajour import MiseAJour
 from .version import VERSION
+from .textutil import year_of
 from .insee import InseeBase, record_to_person
 from .paths import data_dir
 from .proposals import KINDS, Proposer
@@ -189,7 +190,7 @@ class Api:
         p = self._arbre.raw(int(pid))
         if not p:
             raise ValueError("Personne introuvable")
-        from .textutil import dep_of
+        from .textutil import year_of, dep_of
         archives = []
         seen = set()
         for lieu, code in (("naissance", p["naiss_code"]), ("décès", p["deces_code"])):
@@ -465,6 +466,74 @@ class Api:
     def delete_tache(self, tid):
         self._arbre.delete_tache(int(tid))
         return True
+
+    @safe
+    def arbre_complet(self, centre=None, mode="tout"):
+        """Personnes et familles pour la vue « arbre complet ».
+        mode : 'tout' ou 'lignee' (ancêtres et descendants de `centre`, avec leurs conjoints)."""
+        a = self._arbre
+        rows = {r["id"]: r for r in a._q("SELECT id, nom, prenoms, sexe, naiss_date, deces_date, bapt_date, inhum_date, "
+                                         "naiss_lieu, pere_id, mere_id, photo, placeholder, insee_key FROM persons")}
+        unions = a._q("SELECT p1, p2, mariage_date FROM unions")
+        garder = set(rows)
+        if mode == "lignee" and centre and int(centre) in rows:
+            c = int(centre)
+            enf = {}
+            for r in rows.values():
+                for par in (r["pere_id"], r["mere_id"]):
+                    if par:
+                        enf.setdefault(par, []).append(r["id"])
+            garder, pile = {c}, [c]
+            while pile:  # ancêtres
+                x = rows[pile.pop()]
+                for par in (x["pere_id"], x["mere_id"]):
+                    if par in rows and par not in garder:
+                        garder.add(par)
+                        pile.append(par)
+            pile = [c]
+            while pile:  # descendants
+                for e in enf.get(pile.pop(), []):
+                    if e not in garder:
+                        garder.add(e)
+                        pile.append(e)
+            for u in unions:  # conjoints des personnes retenues
+                if u["p1"] in garder or u["p2"] in garder:
+                    garder.update((u["p1"], u["p2"]))
+            for r in rows.values():  # second parent des enfants retenus
+                if r["id"] in garder:
+                    garder.update(x for x in (r["pere_id"], r["mere_id"]) if x)
+        familles = {}
+        for r in rows.values():
+            if r["id"] in garder and (r["pere_id"] or r["mere_id"]):
+                k = (r["pere_id"] if r["pere_id"] in garder else None, r["mere_id"] if r["mere_id"] in garder else None)
+                if k != (None, None):
+                    familles.setdefault(k, []).append(r["id"])
+        for u in unions:
+            if u["p1"] in garder and u["p2"] in garder:
+                k1 = (u["p1"], u["p2"]) if rows[u["p1"]]["sexe"] != "F" else (u["p2"], u["p1"])
+                if k1 not in familles and (k1[1], k1[0]) not in familles:
+                    familles[k1] = []
+        personnes = []
+        for i in garder:
+            r = rows[i]
+            yn = year_of(r["naiss_date"] or r["bapt_date"] or "")
+            yd = year_of(r["deces_date"] or r["inhum_date"] or "")
+            personnes.append({"id": i, "nom": r["nom"] or "", "prenoms": r["prenoms"] or ("(à identifier)" if r["placeholder"] else ""),
+                              "sexe": r["sexe"] or "", "dates": f"{yn or '?'} – {yd or ''}".strip() if (yn or yd) else "",
+                              "lieu": (r["naiss_lieu"] or "").split(" (")[0], "photo": bool(r["photo"]), "insee": bool(r["insee_key"])})
+        fams = [{"id": f"F{n}", "parents": [x for x in k if x], "enfants": sorted(v, key=lambda e: rows[e]["naiss_date"] or "9999")}
+                for n, (k, v) in enumerate(familles.items())]
+        return {"personnes": personnes, "familles": fams, "total": len(rows)}
+
+    @safe
+    def save_text_file(self, nom, texte, libelle="Fichier", ext="txt"):
+        dest = self._save_path(nom, libelle, ext)
+        if dest is None:
+            return {"cancelled": True}
+        from pathlib import Path
+        Path(dest).write_text(texte, encoding="utf-8")
+        self._reveal(dest)
+        return {"path": str(dest)}
 
     @safe
     def frise(self, pid):
