@@ -535,6 +535,50 @@ class Api:
         self._reveal(dest)
         return {"path": str(dest)}
 
+    # -- recherche avancée et branches ---------------------------------------
+    @safe
+    def recherche_avancee(self, criteres):
+        from .recherche import recherche
+        return recherche(self._arbre, criteres or {})
+
+    @safe
+    def recherche_csv(self, criteres):
+        from .recherche import csv_resultats, recherche
+        dest = self._save_path("Recherche.csv", "Tableau CSV", "csv")
+        if dest is None:
+            return {"cancelled": True}
+        from pathlib import Path
+        Path(dest).write_text(csv_resultats(recherche(self._arbre, criteres or {})), encoding="utf-8")
+        self._reveal(dest)
+        return {"path": str(dest)}
+
+    @safe
+    def stats_branches(self, pid, niveau=2):
+        from .recherche import stats_branches
+        return stats_branches(self._arbre, int(pid), int(niveau))
+
+    # -- lecture automatique (OCR) -------------------------------------------
+    @safe
+    def ocr_disponible(self):
+        from .ocr import disponible
+        ok, nom = disponible()
+        return {"ok": ok, "moteur": nom}
+
+    @safe
+    def ocr_media(self, mid):
+        from .ocr import lire
+        m = self._arbre.media_item(int(mid))
+        if not m:
+            raise ValueError("Document introuvable")
+        chemin = self._photos.path(m["fichier"])
+        return {**lire(chemin), "notes": m.get("notes") or ""}
+
+    @safe
+    @annulable
+    def save_transcription(self, mid, texte):
+        self._arbre._x("UPDATE media SET notes = ? WHERE id = ?", (texte or "", int(mid)))
+        return True
+
     @safe
     def frise(self, pid):
         from .frise import frise

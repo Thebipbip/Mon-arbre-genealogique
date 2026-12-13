@@ -16,8 +16,16 @@ datas = [("ui", "ui")]
 binaries, hidden = [], []
 d, b, h = collect_all("duckdb")
 datas += d; binaries += b; hidden += h
+for paquet in ["pypdfium2", "pypdfium2_raw"] + (["winrt"] if WIN else []):
+    try:
+        d, b, h = collect_all(paquet)
+        datas += d; binaries += b; hidden += h
+    except Exception:
+        pass
 if WIN:
     hidden.append("clr")
+if MAC:
+    hidden += ["Vision", "Quartz", "Foundation"]
 
 a = Analysis(["arbre_genealogique.py"], datas=datas, binaries=binaries, hiddenimports=hidden)
 pyz = PYZ(a.pure)

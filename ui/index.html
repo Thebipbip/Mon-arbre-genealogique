@@ -217,7 +217,7 @@
   <button id="btnEventail">Éventail</button>
   <div class="menu"><button id="btnOutils">Outils ▾</button>
     <div class="menu-list" id="menuOutils">
-      <a data-act="stats">Statistiques</a><a data-act="coherence">Contrôle de cohérence</a>
+      <a data-act="recherche">Recherche avancée</a><a data-act="stats">Statistiques</a><a data-act="branches">Statistiques par branche</a><a data-act="coherence">Contrôle de cohérence</a>
       <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><hr>
       <a data-act="taches">Liste « à faire »</a><a data-act="fusion">Fusionner avec une autre fiche…</a><hr>
       <a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
@@ -230,6 +230,7 @@
 <main>
   <aside id="left">
     <input id="search" placeholder="Rechercher dans l'arbre…">
+    <a class="lnk" id="lnkRA" style="display:block;margin:4px 0 0;font-size:12.5px">Recherche avancée…</a>
     <select id="filtreSrc" title="Filtrer selon les sources">
       <option value="">Toutes les fiches</option>
       <option value="aucune">Fiches sans aucune source</option>
@@ -665,7 +666,7 @@ function renderFiche() {
       <div class="mthumb" data-media="${m.id}">${m.thumb ? `<img src="${m.thumb}" alt="">` : `<span>${m.image ? 'IMG' : 'PDF'}</span>`}</div>
       <div class="mt">${esc(m.titre || (m.type === 'photo' ? 'Photo' : 'Document'))}</div>
       <div class="mb">${m.principal ? '<span class="count">photo principale</span>' : (m.image && m.type === 'photo' ? `<a class="lnk" data-main="${m.id}">mettre en principale</a>` : '')}
-        <a class="lnk" data-medit="${m.id}">modifier</a><a class="lnk danger" data-mdel="${m.id}">suppr.</a></div></div>`;
+        <a class="lnk" data-ocr="${m.id}">${m.notes ? 'transcription' : 'lire le texte'}</a><a class="lnk" data-medit="${m.id}">modifier</a><a class="lnk danger" data-mdel="${m.id}">suppr.</a></div></div>`;
   pane.innerHTML = `
     ${p.placeholder ? '<div class="note">Personne « à identifier » créée pour relier une fratrie. Complète-la ou accepte un père proposé.</div>' : ''}
     <div class="photo-row">
@@ -770,6 +771,7 @@ function renderFiche() {
   pane.querySelectorAll('[data-media]').forEach(el => el.onclick = () => openMedia(+el.dataset.media));
   pane.querySelectorAll('[data-main]').forEach(el => el.onclick = () => guard(async () => { await call('set_main_photo', +el.dataset.main); reload(); }));
   pane.querySelectorAll('[data-mdel]').forEach(el => el.onclick = () => confirmBox('Supprimer ce document de la fiche ?', async () => { await call('delete_media', +el.dataset.mdel); reload(); }));
+  pane.querySelectorAll('[data-ocr]').forEach(el => el.onclick = () => openOCR(+el.dataset.ocr, p.id));
   pane.querySelectorAll('[data-medit]').forEach(el => el.onclick = () => openMediaModal(d.medias.find(x => x.id === +el.dataset.medit)));
   pane.querySelectorAll('[data-madd]').forEach(el => el.onclick = () => guard(async () => {
     const kind = el.dataset.madd;
@@ -1458,12 +1460,13 @@ async function init() {
   const menu = $('#btnOutils').parentElement;
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
   document.addEventListener('click', () => menu.classList.remove('open'));
-  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), taches: () => openListeAFaire(), fusion: need((id) => choisirPourFusion(id)),
+  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), taches: () => openListeAFaire(), recherche: () => openRecherche(), branches: need((id) => openBranches(id)), fusion: need((id) => choisirPourFusion(id)),
     backups: () => openSauvegardes(), maj: () => verifierMiseAJour(true), folder: () => guard(() => call('open_data_folder')) };
   menu.querySelectorAll('[data-act]').forEach(a => a.onclick = () => { menu.classList.remove('open'); acts[a.dataset.act](); });
   let st;
   $('#search').oninput = () => { clearTimeout(st); st = setTimeout(refreshList, 150); };
   $('#filtreSrc').onchange = refreshList;
+  $('#lnkRA').onclick = () => openRecherche();
   await guard(refreshAll);
   const list = await call('list_persons', '').catch(() => []);
   if (list.length) focusPerson(list[0].id);
@@ -1486,5 +1489,6 @@ if (new URLSearchParams(location.search).has('dev')) window.addEventListener('lo
 <script src="frise.js"></script>
 <script src="outils2.js"></script>
 <script src="arbrecomplet.js"></script>
+<script src="outils3.js"></script>
 </body>
 </html>

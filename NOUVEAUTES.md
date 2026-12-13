@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 4.9.0
+- Glisser-déposer : dépose une ou plusieurs photos, images d'actes ou PDF sur une fiche ou sur une personne de la vue famille ; choix « photos » ou « documents ».
+- Recherche avancée (lien sous la recherche, ou Outils) : nom, prénom, sexe, années de naissance et de décès, commune et type d'événement, département, profession, avec ou sans photo, sans source, lien INSEE ; export du résultat en tableau CSV (Excel).
+- Statistiques par branche (Outils) : 2 branches (parents) ou 4 (grands-parents) : nombre d'ancêtres, générations, plus ancienne naissance, âge moyen au décès, part sourcée, départements, communes, noms et professions, ancêtre le plus ancien.
+- Lecture automatique du texte (OCR) d'une photo d'acte ou d'un PDF (« lire le texte » sur le document), avec le moteur de Windows ou de macOS, sans Internet ; texte modifiable, enregistré comme transcription ou dans une source. Efficace sur l'imprimé et le dactylographié, faible sur l'écriture manuscrite ancienne.
+
 ## 4.8.0
 - Arbre complet interactif (bouton « Arbre complet ») : tout l'arbre sur une seule vue, disposé automatiquement génération par génération ; zoom à la molette, déplacement à la souris, bouton « tout voir » ; recherche d'une personne (mise en évidence et centrage) ; affichage de tout l'arbre ou seulement des ancêtres et descendants de la personne choisie ; clic sur une case pour ouvrir sa fiche ; enregistrement en image SVG.
 
