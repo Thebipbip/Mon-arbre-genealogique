@@ -50,6 +50,8 @@ def gplace(lieu, code):
     dep = dep_of(code) if code else ""
     if not dep and lieu and "(" in lieu:
         dep = lieu.rsplit("(", 1)[1].rstrip(")").strip()
+        if _re.fullmatch(r"\d{5}", dep):  # code postal
+            dep = dep[:3] if dep.startswith("97") else dep[:2]
     return f"{commune}, {code or ''}, {DEPS.get(dep, dep)}, France"
 
 

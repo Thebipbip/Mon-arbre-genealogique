@@ -77,6 +77,8 @@ def _nom_dep(lieu):
         nom, inside = m.group(1).strip(), m.group(2).strip()
         if _DEP.match(inside):
             return nom, inside.upper()
+        if re.fullmatch(r"\d{5}", inside):  # code postal
+            return nom, inside[:3] if inside.startswith("97") else ("" if inside.startswith("20") else inside[:2])
         return nom, None if norm(inside) not in ("FRANCE", "") else ""
     parts = [x.strip() for x in lieu.split(",") if x.strip()]
     if len(parts) > 1:

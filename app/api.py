@@ -8,6 +8,7 @@ import traceback
 
 from .arbre import Arbre
 from .historique import Historique, annulable
+from .communes import Communes
 from .miseajour import MiseAJour
 from .version import VERSION
 from .insee import InseeBase, record_to_person
@@ -42,6 +43,7 @@ class Api:
         self._prop = Proposer(self._arbre, self._insee, self._extra)
         self._maj = MiseAJour(self._dir, lambda k, d="": self._arbre.settings().get(k, d),
                               self._arbre.set_setting)
+        self._communes = Communes(self._insee)
         self._hist = Historique(self._arbre, self._dir)
         try:
             self._hist.auto_backup()
@@ -568,7 +570,7 @@ class Api:
 
     @safe
     def search_communes(self, q):
-        return self._insee.search_communes(q)
+        return self._communes.search(q)
 
     # -- relations -------------------------------------------------------
     def _attach(self, pid, rel, other):
@@ -656,10 +658,10 @@ class Api:
 
     # -- propositions ----------------------------------------------------
     @safe
-    def proposals(self, pid, kind):
+    def proposals(self, pid, kind, prenom=""):
         if kind not in KINDS:
             raise ValueError("Type de proposition inconnu")
-        return self._prop.compute(int(pid), kind)
+        return self._prop.compute(int(pid), kind, prenom or "")
 
     @safe
     @annulable
@@ -693,6 +695,19 @@ class Api:
                 return {"id": p["pere_id"]}
             new_id = a.create(data, sources=src)
             a.set_parent(pid, new_id, "pere")
+            return {"id": new_id}
+
+        if kind == "mere":
+            p = a.raw(pid)
+            if p["mere_id"] and not a.raw(p["mere_id"])["insee_key"]:
+                m = a.raw(p["mere_id"])
+                if m["nom"]:
+                    data.pop("nom")
+                    src.pop("nom", None)
+                a.update(p["mere_id"], data, sources=src)
+                return {"id": p["mere_id"]}
+            new_id = a.create(data, sources=src)
+            a.set_parent(pid, new_id, "mere")
             return {"id": new_id}
 
         if kind == "fratrie":

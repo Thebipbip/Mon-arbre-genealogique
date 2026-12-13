@@ -6,7 +6,7 @@ fondée sur le nom, les lieux et les écarts d'âge, avec un score et ses raison
 from .insee import record_to_display
 from .textutil import date_tuple, dep_of, insee_to_iso, norm, tokens, year_of
 
-KINDS = ("identite", "pere", "fratrie", "enfants")
+KINDS = ("identite", "pere", "mere", "fratrie", "enfants")
 
 
 def _ctx(p):
@@ -71,6 +71,7 @@ def _ecart_parent(g, why):
 
 class Proposer:
     def __init__(self, arbre, insee, extra=None):
+        self._filtre = ""
         self.arbre = arbre
         self.insee = insee
         self.extra = extra  # fichiers des noms et prénoms INSEE (facultatif)
@@ -80,7 +81,15 @@ class Proposer:
         return s.get("nom_flou", "1") == "1", int(s.get("max_props", "25") or 25)
 
     # -- point d'entrée --------------------------------------------------
-    def compute(self, pid, kind):
+    def _query(self, where, params, order=None, order_params=(), limit=3000):
+        """Requête INSEE, restreinte au prénom cherché s'il y en a un (début d'un des prénoms)."""
+        if self._filtre:
+            where = f"({where}) AND (' ' || d.prenoms_n) LIKE ?"
+            params = list(params) + [f"% {self._filtre}%"]
+        return self.insee.query(where, params, order, order_params, limit)
+
+    def compute(self, pid, kind, prenom=""):
+        self._filtre = norm(prenom)
         if not self.insee.ready:
             return {"kind": kind, "items": [], "note": "Base INSEE non installée."}
         p = self.arbre.raw(pid)
@@ -184,7 +193,7 @@ class Proposer:
         order = "(d.nom_n = ?) DESC, (d.cn = ?) DESC, abs(coalesce(d.an_n, 0) - ?)"
         oparams = [c["nom_n"], c["ncode"], c["by"] or 0]
         items = []
-        for r in self.insee.query(where, params, order, oparams):
+        for r in self._query(where, params, order, oparams):
             s, why = 0, []
             if r["nom_n"] == c["nom_n"]:
                 s += 25
@@ -260,7 +269,7 @@ class Proposer:
         order = "(d.cn = ?) DESC, (d.nom_n = ?) DESC, abs(? - d.an_n - 30)"
         oparams = [c["ncode"], c["nom_n"], c["by"]]
         items = []
-        for r in self.insee.query(where, params, order, oparams):
+        for r in self._query(where, params, order, oparams):
             s, why = 15, []
             if r["nom_n"] != c["nom_n"]:
                 s -= 15
@@ -282,8 +291,58 @@ class Proposer:
                 s += 8
                 why.append("prénom transmis")
             items.append(self._item(r, s, why))
-        note = "La mère ne peut pas être proposée : elle ne porte pas le même nom de naissance."
-        return items, note
+        return items, None
+
+    # -- mère ------------------------------------------------------------
+    def _mere(self, c):
+        _, mere = self.arbre.parents(c["id"])
+        if mere and mere["insee_key"]:
+            return [], "Mère déjà identifiée dans le fichier INSEE."
+        nom_m = norm(mere["nom"]) if mere else ""
+        if not nom_m:
+            return [], ("Le fichier INSEE enregistre les femmes sous leur nom de naissance : ajoute la mère "
+                        "avec son nom de jeune fille (même sans prénom) pour recevoir des propositions.")
+        if not c["by"]:
+            return [], "Renseigne au moins l'année de naissance pour chercher la mère."
+        fuzzy, _ = self._settings()
+        where, params = _nom_cond(nom_m, fuzzy)
+        where += " AND d.sexe = 'F' AND d.an_n BETWEEN ? AND ? AND d.an_d >= ?"
+        params += [c["by"] - 50, c["by"] - 14, c["by"]]
+        cm = _ctx(mere)
+        deps = _deps(c, cm)
+        if deps:
+            w1, p1 = _in("d.dep_n", deps)
+            w2, p2 = _in("d.dep_d", deps)
+            where += f" AND ({w1} OR {w2})"
+            params += p1 + p2
+        codes = _codes(c, cm)
+        order = "(d.cn = ?) DESC, (d.nom_n = ?) DESC, abs(? - d.an_n - 28)"
+        oparams = [c["ncode"], nom_m, c["by"]]
+        items = []
+        for r in self._query(where, params, order, oparams):
+            s, why = 15, []
+            if r["nom_n"] != nom_m:
+                s -= 15
+                why.append(f"nom proche ({r['nom']})")
+            if cm["prenoms"] and r["prenom1_n"] in cm["prenoms"]:
+                s += 25
+                why.append("prénom de la mère")
+            if cm["by"] and abs(r["an_n"] - cm["by"]) <= 1:
+                s += 20
+                why.append("année de naissance de la mère")
+            if c["ncode"] and r["cn"] == c["ncode"]:
+                s += 30
+                why.append("née dans la commune de l'enfant")
+            elif r["dep_n"] in deps:
+                s += 10
+                why.append("née dans le même département")
+            if r["cd"] in codes:
+                s += 15
+                why.append("décédée dans une commune de la famille")
+            g = c["by"] - r["an_n"]
+            s += _ecart_parent(g, why)
+            items.append(self._item(r, s, why))
+        return items, None
 
     # -- frères et sœurs -------------------------------------------------
     def _fratrie(self, c):
@@ -308,7 +367,7 @@ class Proposer:
         order = "(d.cn = ?) DESC, (d.nom_n = ?) DESC, abs(d.an_n - ?)"
         oparams = [c["ncode"], c["nom_n"], c["by"]]
         items = []
-        for r in self.insee.query(where, params, order, oparams):
+        for r in self._query(where, params, order, oparams):
             if (not c["insee_key"] and r["an_n"] == c["by"]
                     and r["prenom1_n"] in c["prenoms"]):
                 continue  # sans doute la personne elle-même
@@ -379,7 +438,7 @@ class Proposer:
                 order, oparams = f"({wc}) DESC, (d.nom_n = ?) DESC, abs(d.an_n - ? - 30)", pc + [nom_n, c["by"]]
             else:
                 order, oparams = "(d.nom_n = ?) DESC, abs(d.an_n - ? - 30)", [nom_n, c["by"]]
-            for r in self.insee.query(where, params, order, oparams):
+            for r in self._query(where, params, order, oparams):
                 if r["rkey"] in seen:
                     continue
                 seen.add(r["rkey"])

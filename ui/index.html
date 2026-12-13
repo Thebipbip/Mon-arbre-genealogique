@@ -190,6 +190,11 @@
   .menu-list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
   #btnUndo { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   h1 .logo { width: 28px; height: 28px; vertical-align: -7px; margin-right: 9px; border-radius: 6px; }
+  .pbar { position: sticky; top: -1px; background: var(--panel, #fbfaf6); padding: 4px 0 10px; z-index: 2; }
+  .pbar .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chip { padding: 4px 11px; border-radius: 999px; font-size: 13px; }
+  .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .pbar input { width: 100%; }
 </style>
 </head>
 <body>
@@ -263,7 +268,7 @@ const call = async (name, ...args) => {
 const S = { status: null, current: null, detail: null, tab: 'fiche', props: {}, propsFor: null };
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const KIND_LABEL = { identite: 'Est-ce cette personne ?', pere: 'Père possible', fratrie: 'Frères et sœurs possibles', enfants: 'Enfants possibles' };
+const KIND_LABEL = { identite: 'Est-ce cette personne ?', pere: 'Père possible', mere: 'Mère possible', fratrie: 'Frères et sœurs possibles', enfants: 'Enfants possibles' };
 const REL_LABEL = { pere: 'le père', mere: 'la mère', conjoint: 'un conjoint', enfant: 'un enfant', frere_soeur: 'un frère ou une sœur' };
 const REL_SHORT = { pere: 'père', mere: 'mère', conjoint: 'conjoint', enfant: 'enfant', frere_soeur: 'frère / sœur' };
 
@@ -525,13 +530,12 @@ function bindCommunes(root) {
       input.dataset.code = '';
       clearTimeout(timer);
       timer = setTimeout(async () => {
-        if (!S.status || S.status.insee.phase !== 'ready') return;
         items = await call('search_communes', input.value).catch(() => []);
         close();
         if (!items.length) return;
         list = document.createElement('div');
         list.className = 'ac-list';
-        list.innerHTML = items.map((c, i) => `<div data-i="${i}">${esc(c.label)}</div>`).join('');
+        list.innerHTML = items.map((c, i) => `<div data-i="${i}">${esc(c.label)}${c.detail || c.dep ? ` <span class="count">${esc(c.detail || (c.source === 'api' ? c.dep + (c.region ? ', ' + c.region : '') : ''))}</span>` : ''}</div>`).join('');
         list.querySelectorAll('div').forEach(el => el.onmousedown = (e) => { e.preventDefault(); pick(items[+el.dataset.i]); });
         input.parentElement.appendChild(list);
       }, 180);
@@ -763,21 +767,26 @@ function openMediaModal(md) {
 }
 
 // ---------------------------------------------------------------- propositions
-const ORDER = ['identite', 'pere', 'fratrie', 'enfants'];
+const ORDER = ['identite', 'pere', 'mere', 'fratrie', 'enfants'];
+const PFILTRES = [['tout', 'Tout'], ['identite', 'Identité'], ['pere', 'Père'], ['mere', 'Mère'], ['freres', 'Frères'], ['soeurs', 'Sœurs'], ['enfants', 'Enfants']];
+S.pf = 'tout'; S.pq = '';
+const kindsFor = (f) => f === 'tout' ? ORDER : (f === 'freres' || f === 'soeurs') ? ['fratrie'] : [f];
 
 async function loadProps() {
   if (!S.current) return;
   const pid = S.current;
-  if (S.propsFor !== pid) { S.props = {}; S.propsFor = pid; }
+  const q = S.pq;
+  if (S.propsFor !== pid || S.propsQ !== q) { S.props = {}; S.propsFor = pid; S.propsQ = q; }
   renderProps();
   if (!S.status || S.status.insee.phase !== 'ready') return;
   await Promise.all(ORDER.map(async k => {
     if (S.props[k]) return;
     S.props[k] = 'loading';
     renderProps();
-    try { S.props[k] = await call('proposals', pid, k); }
-    catch (e) { S.props[k] = { items: [], note: e.message }; }
-    if (S.current === pid) renderProps();
+    let r;
+    try { r = await call('proposals', pid, k, q); }
+    catch (e) { r = { items: [], note: e.message }; }
+    if (S.current === pid && S.propsQ === q) { S.props[k] = r; renderProps(); }
   }));
 }
 
@@ -788,23 +797,41 @@ function renderProps() {
   if (!S.detail) { pane.innerHTML = '<div class="count">Sélectionne une personne.</div>'; return; }
   if (!S.status || S.status.insee.phase !== 'ready') {
     pane.innerHTML = '<div class="note">Installe la base INSEE (bandeau au centre) pour recevoir des propositions.</div>';
+    S.pBar = false;
     $('#propNum').classList.add('hidden');
     return;
   }
+  if (!$('#pBar', pane)) {
+    pane.innerHTML = `<div id="pBar" class="pbar">
+        <div class="chips">${PFILTRES.map(([k, l]) => `<button class="chip" data-pf="${k}">${l}</button>`).join('')}</div>
+        <input id="pQ" type="search" placeholder="Chercher un prénom (ex. Marcel)…" autocomplete="off">
+      </div><div id="pList"></div>`;
+    pane.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { S.pf = b.dataset.pf; renderProps(); });
+    let t = null;
+    $('#pQ', pane).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { S.pq = e.target.value.trim(); loadProps(); }, 350); };
+  }
+  pane.querySelectorAll('[data-pf]').forEach(b => b.classList.toggle('on', b.dataset.pf === S.pf));
+  if ($('#pQ', pane).value.trim() !== S.pq && document.activeElement !== $('#pQ', pane)) $('#pQ', pane).value = S.pq;
   let total = 0;
-  pane.innerHTML = ORDER.map(k => {
+  const visibles = kindsFor(S.pf);
+  const sexeVoulu = S.pf === 'freres' ? 'M' : S.pf === 'soeurs' ? 'F' : '';
+  const html = ORDER.map(k => {
     const r = S.props[k];
-    if (r === 'loading' || !r) return `<div class="psec"><div class="ph"><h4>${KIND_LABEL[k]}</h4></div><div class="loading">Recherche…</div></div>`;
-    const actifs = r.items.filter(x => !x.reporte).length;
-    total += actifs;
-    if (!r.items.length && !r.note) return `<div class="psec"><div class="ph"><h4>${KIND_LABEL[k]}</h4><span class="count">aucune</span></div></div>`;
-    return `<div class="psec"><div class="ph"><h4>${KIND_LABEL[k]}</h4><span class="count">${actifs}${r.total > r.items.length ? ' sur ' + r.total : ''}</span></div>
+    const titre = S.pf === 'freres' ? 'Frères possibles' : S.pf === 'soeurs' ? 'Sœurs possibles' : KIND_LABEL[k];
+    if (r && r !== 'loading') total += r.items.filter(x => !x.reporte).length;
+    if (!visibles.includes(k)) return '';
+    if (r === 'loading' || !r) return `<div class="psec"><div class="ph"><h4>${titre}</h4></div><div class="loading">Recherche…</div></div>`;
+    const idx = r.items.map((it, i) => [it, i]).filter(([it]) => !sexeVoulu || it.rec.sexe === sexeVoulu || (sexeVoulu === 'M' ? it.rec.sexe === '1' : it.rec.sexe === '2'));
+    const actifs = idx.filter(([x]) => !x.reporte).length;
+    if (!idx.length && !r.note) return `<div class="psec"><div class="ph"><h4>${titre}</h4><span class="count">aucune${S.pq ? ' pour « ' + esc(S.pq) + ' »' : ''}</span></div></div>`;
+    return `<div class="psec"><div class="ph"><h4>${titre}</h4><span class="count">${actifs}${!sexeVoulu && r.total > r.items.length ? ' sur ' + r.total : ''}</span></div>
       ${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}
-      ${r.items.map((it, i) => card(k, it, i)).join('')}</div>`;
+      ${idx.map(([it, i]) => card(k, it, i)).join('')}</div>`;
   }).join('');
+  $('#pList', pane).innerHTML = html;
   const num = $('#propNum');
   num.textContent = total; num.classList.toggle('hidden', !total);
-  pane.querySelectorAll('[data-act]').forEach(el => el.onclick = () => decide(el.dataset.kind, +el.dataset.i, el.dataset.act));
+  pane.querySelectorAll('#pList [data-act]').forEach(el => el.onclick = () => decide(el.dataset.kind, +el.dataset.i, el.dataset.act));
 }
 
 function card(kind, it, i) {

@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 4.3.0
+- Lieux : la saisie d'une commune (naissance, baptême, décès, inhumation, mariage, domicile…) propose l'orthographe officielle avec le code postal, ex. « Montreuil-sur-Mer (62170) », via l'API de géocodage de l'IGN (ex-API Adresse). Hors connexion ou pour une commune disparue, les communes du fichier INSEE restent proposées.
+- Propositions : boutons pour n'afficher que l'identité, le père, la mère, les frères, les sœurs ou les enfants.
+- Propositions : recherche par prénom (ex. « Marcel ») dans toutes les propositions.
+- Nouveau : propositions pour la mère, dès que son nom de jeune fille est saisi.
+
 ## 4.2.0
 - Nouveau nom : « Mon arbre généalogique », affiché dans la fenêtre, la barre des tâches (Windows) et le menu (Mac).
 - Vraie icône d'application (arbre d'ascendance vert et doré) pour Windows et macOS.
