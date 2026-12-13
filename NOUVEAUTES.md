@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 4.12.0
+- Actes à chercher (bouton dans la colonne de gauche) : page listant tous les événements renseignés mais sans source, classés par département, commune et date, avec l'endroit où chercher (état civil ou registres paroissiaux aux archives départementales, catholicité, mairie pour les actes récents) et la table décennale à consulter. Filtres par département, type d'acte et lieu de recherche ; « Chercher » et « + source » sur chaque ligne ; la liste se met à jour dès qu'une source est ajoutée.
+- Export PDF et impression de cette liste, avec une case à cocher par acte pour aller aux archives ou à la mairie.
+
 ## 4.11.0
 - Saisie rapide d'un acte par IA (Outils, ou « Saisir un acte avec l'IA… » sur une fiche) : colle le texte de l'acte ou donne une image / un PDF. L'IA repère la personne, les parents, les époux et leurs parents, les parrains, marraines et témoins. Avant toute création, le logiciel cherche chaque personne dans l'arbre (nom, prénoms, âge, liens déjà connus) et propose de compléter la fiche existante : seuls les champs vides sont remplis, rien n'est écrasé. Les autres personnes sont créées et reliées (parents, union avec date et lieu du mariage), métiers et domiciles datés ajoutés, témoins enregistrés, source créée avec le texte, image de l'acte jointe. Tout est vérifiable avant validation et annulable.
 - Site web de l'arbre (Outils) : un dossier avec une page index.html à ouvrir dans n'importe quel navigateur, plus un .zip à envoyer à la famille. Recherche, fiches avec photos, événements, famille, ascendance, notes et sources (au choix), option pour masquer les personnes probablement vivantes. En lecture seule et sans Internet.

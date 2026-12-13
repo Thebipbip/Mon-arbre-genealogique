@@ -244,6 +244,7 @@
     </select>
     <button class="primary" id="btnNew">+ Nouvelle personne</button>
     <button id="btnImport">Importer un GEDCOM</button>
+    <button id="btnActes">Actes à chercher</button>
     <div class="count" id="count"></div>
     <div class="plist" id="plist"></div>
   </aside>
@@ -899,7 +900,7 @@ function openTemoinModal(p, d, t) {
   });
 }
 
-function openCitationModal(p, d, c) {
+function openCitationModal(p, d, c, apres) {
   const docs = d.medias;
   const m = modal(`<h3>${c.id ? 'Modifier la source' : 'Ajouter une source'}</h3>
     <div class="form">
@@ -918,7 +919,7 @@ function openCitationModal(p, d, c) {
     if (url && !/^https?:\/\//i.test(url)) throw new Error('Le lien doit commencer par http:// ou https://');
     await call('save_citation', p.id, { id: c.id || null, champ: $('#c_ch', m).value, titre: $('#c_t', m).value, cote: $('#c_c', m).value,
       url, notes: $('#c_n', m).value, media_id: $('#c_m', m).value ? +$('#c_m', m).value : null });
-    closeModal(); focusPerson(p.id, false);
+    closeModal(); if (apres) { toast('Source ajoutée'); apres(); } else focusPerson(p.id, false);
   });
 }
 
@@ -1497,6 +1498,7 @@ async function init() {
   $('#btnCarte').onclick = () => openCarte(S.current);
   $('#btnArbre').onclick = () => openArbreComplet(S.current);
   $('#btnEventail').onclick = need((id) => openEventail(id));
+  $('#btnActes').onclick = () => openActes();
   const menu = $('#btnOutils').parentElement;
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
   document.addEventListener('click', () => menu.classList.remove('open'));
@@ -1534,5 +1536,6 @@ if (new URLSearchParams(location.search).has('dev')) window.addEventListener('lo
 <script src="arbrecomplet.js"></script>
 <script src="outils3.js"></script>
 <script src="saisie.js"></script>
+<script src="actes.js"></script>
 </body>
 </html>

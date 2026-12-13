@@ -662,6 +662,40 @@ class Api:
             self._saisie_tmp = None
         return r
 
+    # -- actes à chercher ------------------------------------------------------
+    @safe
+    def actes_a_chercher(self, filtres=None):
+        from .actes import actes_a_chercher
+        return actes_a_chercher(self._arbre, self._extra, filtres)
+
+    def _actes_html(self, filtres):
+        from datetime import datetime
+        from .actes import actes_a_chercher, page_html
+        titre, doc = page_html(actes_a_chercher(self._arbre, self._extra, filtres), filtres)
+        out = self._dir / "impressions"
+        out.mkdir(exist_ok=True)
+        path = out / f"Actes a chercher {datetime.now().strftime('%Y-%m-%d %H%M%S')}.html"
+        path.write_text(doc, encoding="utf-8")
+        return path
+
+    @safe
+    def actes_pdf(self, filtres=None):
+        from .impression import html_to_pdf
+        html_path = self._actes_html(filtres)
+        dest = self._save_path("Actes a chercher.pdf", "PDF", "pdf")
+        if dest is None:
+            return {"cancelled": True}
+        html_to_pdf(html_path, dest)
+        self._reveal(dest)
+        return {"path": str(dest)}
+
+    @safe
+    def actes_imprimer(self, filtres=None):
+        import webbrowser
+        path = self._actes_html(filtres)
+        webbrowser.open(path.as_uri())
+        return {"path": str(path)}
+
     # -- site web ---------------------------------------------------------------
     @safe
     def export_site(self, options=None):
