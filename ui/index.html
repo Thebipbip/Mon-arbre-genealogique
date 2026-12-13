@@ -62,6 +62,10 @@
   .pbox .nm { font-weight: 600; font-size: 13px; line-height: 1.2; }
   .pbox .pr { font-size: 13px; }
   .pbox .dt { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  svg.links path.u1 { stroke: #b07a2a; } svg.links path.u2 { stroke: #5b7fa6; } svg.links path.u3 { stroke: #8a6fae; }
+  .pbox .tag { font-size: 11px; color: #7a5a2f; margin-top: 3px; font-style: italic; }
+  .egroup { display: flex; gap: 14px; padding: 18px 10px 6px; border-radius: 10px; position: relative; }
+  .egroup .glab { position: absolute; top: 0; left: 10px; font-size: 11px; color: var(--muted); white-space: nowrap; }
   .pbox .badge { position: absolute; top: 6px; right: 6px; font-size: 10px; background: var(--accent-soft);
                  color: var(--accent); padding: 1px 6px; border-radius: 99px; }
   .pbox.ph { border-style: dashed; background: transparent; }
@@ -366,6 +370,7 @@ function box(p, opts = {}) {
       ${p.insee ? '<span class="badge">INSEE</span>' : ''}
       <div class="nm">${esc(p.nom)}</div><div class="pr">${esc(name)}</div>
       <div class="dt">${esc(p.dates)}${p.lieu ? '<br>' + esc(p.lieu) : ''}</div>
+      ${opts.tag ? `<div class="tag">${esc(opts.tag)}</div>` : ''}
     </div>`;
 }
 
@@ -398,15 +403,15 @@ function renderFamily() {
     </div>
     <div class="row-label">Fratrie · personne · conjoints</div>
     <div class="row">
-      ${fr.map((s, i) => box(s, { id: 'bsib' + i })).join('')}
+      ${fr.map((s, i) => box(s, { id: 'bsib' + i, tag: s.demi ? (s.sexe === 'F' ? 'demi-sœur' : 'demi-frère') + (s.parent_commun === 'pere' ? ' (même père)' : ' (même mère)') : '' })).join('')}
       ${box(null, { add: 'frere_soeur', of: me.id, label: 'Frère / sœur', id: 'bsibAdd' })}
       ${box(me, { focus: true, id: 'bme' })}
-      ${conj.map((s, i) => box(s, { id: 'bconj' + i })).join('')}
+      ${conj.map((s, i) => box(s, { id: 'bconj' + i, tag: conj.length > 1 ? `${i + 1}${i ? 'e' : 're'} union` : '' })).join('')}
       ${box(null, { add: 'conjoint', of: me.id, label: 'Conjoint', id: 'bconjAdd' })}
     </div>
     <div class="row-label">Enfants</div>
-    <div class="row">
-      ${enf.map((s, i) => box(s, { id: 'benf' + i })).join('')}
+    <div class="row" style="align-items:flex-start">
+      ${groupesEnfants(d).map(g => `<div class="egroup">${g.label ? `<span class="glab">${esc(g.label)}</span>` : ''}${g.enf.map(x => box(x.s, { id: 'benf' + x.i })).join('')}</div>`).join('')}
       ${box(null, { add: 'enfant', of: me.id, label: 'Enfant', id: 'benfAdd' })}
     </div>
     <svg class="links" id="links"></svg>
@@ -418,6 +423,19 @@ function renderFamily() {
     const me = document.getElementById('bme');
     if (me) me.scrollIntoView({ inline: 'center', block: 'nearest' });
   });
+}
+
+function groupesEnfants(d) {
+  const conj = d.conjoints, plusieurs = conj.length > 1 || d.enfants.some(e => e.autre_parent && !conj.find(c => c.id === e.autre_parent));
+  const grp = [];
+  const ordre = [...conj.map(c => c.id), 0];
+  ordre.forEach(cid => {
+    const enf = d.enfants.map((s, i) => ({ s, i })).filter(x => (x.s.autre_parent || 0) === cid);
+    if (!enf.length) return;
+    const c = conj.find(x => x.id === cid);
+    grp.push({ cid, enf, label: plusieurs ? (c ? `avec ${c.prenoms || ''} ${c.nom}`.trim() : 'autre parent inconnu') : '' });
+  });
+  return grp;
 }
 
 function summaryFromFiche(p) {
@@ -456,8 +474,21 @@ function drawLinks() {
     if (d.pere) elbow(pt('bpere', 'bottom'), pt(k, 'top'));
     if (d.mere) elbow(pt('bmere', 'bottom'), pt(k, 'top'));
   });
-  // personne → enfants
-  d.enfants.forEach((_, i) => elbow(pt('bme', 'bottom'), pt('benf' + i, 'top')));
+  // couple → enfants (chaque union a sa propre hauteur de ligne)
+  d.enfants.forEach((e, i) => {
+    const ci = d.conjoints.findIndex(c => c.id === e.autre_parent);
+    const a = pt('bme', 'bottom'), b = pt('benf' + i, 'top');
+    if (!a || !b) return;
+    const my = (a[1] + b[1]) / 2 + (ci > 0 ? ci * 10 : 0);
+    const cls = ci > 0 ? ` class="u${Math.min(ci, 3)}"` : '';
+    if (ci >= 0) {
+      const c = pt('bconj' + ci, 'bottom');
+      const x0 = (a[0] + c[0]) / 2;
+      paths.push(`<path${cls} d="M${a[0]},${a[1]} V${my - 0} M${c[0]},${c[1]} V${my} M${a[0]},${my} H${c[0]} M${x0},${my} H${b[0]} V${b[1]}"/>`);
+    } else {
+      paths.push(`<path d="M${a[0]},${a[1]} V${my} H${b[0]} V${b[1]}"/>`);
+    }
+  });
   // unions
   d.conjoints.forEach((_, i) => {
     const a = pt('bme', 'right'), b = pt('bconj' + i, 'left');
@@ -655,7 +686,7 @@ function renderFiche() {
     ${relRow('Père', d.pere, 'pere')}${relRow('Mère', d.mere, 'mere')}
     ${d.conjoints.map(s => relRow('Conjoint', s, 'conjoint')).join('')}
     ${d.freres_soeurs.map(s => relRow('Fratrie', s, 'frere_soeur')).join('')}
-    ${d.enfants.map(s => relRow('Enfant', s, 'enfant')).join('')}
+    ${d.enfants.map(s => relRow(d.conjoints.length > 1 && s.autre_parent ? 'Enfant (' + ((d.conjoints.find(c => c.id === s.autre_parent) || {}).prenoms || '?') + ')' : 'Enfant', s, 'enfant')).join('')}
     <div class="actions">
       ${['pere', 'mere', 'conjoint', 'enfant', 'frere_soeur'].map(r => `<button class="small" data-addrel="${r}">+ ${REL_SHORT[r]}</button>`).join('')}
       <button class="small" id="btnParente">Lien de parenté avec…</button>
@@ -1198,19 +1229,26 @@ async function openRelModal(pid, rel) {
   if (rel === 'pere' || rel === 'frere_soeur') pre.nom = p.nom;
   if (rel === 'pere') pre.sexe = 'M';
   if (rel === 'mere') pre.sexe = 'F';
-  if (rel === 'enfant') pre.nom = p.sexe === 'F' ? (d.conjoints.length === 1 ? d.conjoints[0].nom : '') : p.nom;
+  const cj = d.conjoints;
+  if (rel === 'enfant') pre.nom = p.sexe === 'F' ? (cj.length ? cj[cj.length - 1].nom : '') : p.nom;
   const who = `${p.prenoms || ''} ${p.nom}`.trim();
+  const choixParent = rel === 'enfant' && cj.length ? `<div style="margin-bottom:10px"><label>Autre parent de l'enfant</label>
+      <select id="m_autre">${cj.map((c, i) => `<option value="${c.id}" ${i === cj.length - 1 ? 'selected' : ''}>${esc((c.prenoms || '') + ' ' + c.nom)}${cj.length > 1 ? ` (${i + 1}${i ? 'e' : 're'} union)` : ''}</option>`).join('')}
+      <option value="0">Autre personne ou inconnu</option></select></div>` : '';
   const m = modal(`<h3>Ajouter ${REL_LABEL[rel]} de ${esc(who)}</h3>
+    ${choixParent}
     ${formHtml(pre, 'm')}
     <div class="actions"><button class="primary" id="ok">Ajouter</button><button id="cancel">Annuler</button></div>
     <h4>Ou relier une personne déjà dans l'arbre</h4>
     <input id="linkSearch" placeholder="Rechercher…"><div class="plist" id="linkList" style="margin-top:6px"></div>`);
   bindCommunes(m, 'm');
+  if ($('#m_autre', m) && p.sexe === 'F') $('#m_autre', m).onchange = (e) => { const c = cj.find(x => x.id === +e.target.value); $('#m_nom', m).value = c ? c.nom : ''; };
   $('#cancel', m).onclick = closeModal;
   $('#ok', m).onclick = () => guard(async () => {
     const f = readForm('m');
     if (!f.nom && !f.prenoms) throw new Error('Indique au moins un nom ou un prénom');
-    const r = await call('add_relative', pid, rel, f);
+    const ap = $('#m_autre', m) ? +$('#m_autre', m).value : null;
+    const r = await call('add_relative', pid, rel, f, ap);
     closeModal(); S.props = {}; await refreshStatus();
     await focusPerson(S.current || pid, false);
     toast('Ajouté(e) à l\'arbre');
@@ -1220,7 +1258,7 @@ async function openRelModal(pid, rel) {
     const list = (await call('list_persons', ls.value)).filter(x => x.id !== pid).slice(0, 30);
     $('#linkList', m).innerHTML = list.map(x => `<div class="item ${x.sexe}" data-id="${x.id}"><div class="n">${esc(x.nom)} ${esc(x.prenoms)}</div><div class="d">${esc(x.dates)}</div></div>`).join('') || '<div class="count">Aucune personne.</div>';
     $('#linkList', m).querySelectorAll('.item').forEach(el => el.onclick = () => guard(async () => {
-      await call('link_existing', pid, rel, +el.dataset.id);
+      await call('link_existing', pid, rel, +el.dataset.id, $('#m_autre', m) ? +$('#m_autre', m).value : null);
       closeModal(); S.props = {}; await focusPerson(S.current || pid, false); toast('Lien ajouté');
     }));
   };

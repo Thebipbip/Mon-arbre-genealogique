@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 4.6.0
+- Remariages : les conjoints sont classés par date de mariage (« 1re union », « 2e union »).
+- Ajout d'un enfant : choix de l'autre parent parmi les conjoints (ou « autre personne ou inconnu »).
+- Vue famille : enfants regroupés par union (« avec Odile Codevelle », « avec Sylvie Martin ») et reliés au bon couple, une couleur par union.
+- Demi-frères et demi-sœurs signalés (« demi-frère (même père) »).
+
 ## 4.5.0
 - Frise chronologique d'une vie (bouton sur la fiche ou Outils) : naissance, baptême, mariages, naissances des enfants et des frères et sœurs, décès des proches, professions et domiciles, avec l'âge à chaque étape ; grands événements de l'histoire de France en arrière-plan (guerres, épidémies, changements de régime) ; tableau chronologique détaillé ; impression.
 

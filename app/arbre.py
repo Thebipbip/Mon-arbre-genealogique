@@ -379,7 +379,14 @@ class Arbre:
             other = c["mere_id"] if c["pere_id"] == pid else c["pere_id"]
             if other:
                 ids.add(other)
-        return [self.raw(i) for i in sorted(ids) if self.raw(i)]
+        out = [self.raw(i) for i in ids if self.raw(i)]
+
+        def cle(c):
+            u = self.union(pid, c["id"]) or {}
+            enf = [k["naiss_date"] for k in self.children(pid)
+                   if c["id"] in (k["pere_id"], k["mere_id"]) and k["naiss_date"]]
+            return (u.get("mariage_date") or (min(enf) if enf else "") or "9999", c["id"])
+        return sorted(out, key=cle)
 
     def linked_keys(self):
         return {r["insee_key"] for r in self._q(
@@ -448,7 +455,10 @@ class Arbre:
             "fiche": fiche,
             "pere": self.summary(pere), "mere": self.summary(mere),
             "grands_parents": gp,
-            "freres_soeurs": [self.summary(s) for s in self.siblings(pid)],
+            "freres_soeurs": [dict(self.summary(s), demi=bool(
+                (s["pere_id"] or None) != (p["pere_id"] or None) or (s["mere_id"] or None) != (p["mere_id"] or None)),
+                parent_commun="pere" if s["pere_id"] and s["pere_id"] == p["pere_id"] else "mere")
+                for s in self.siblings(pid)],
             "conjoints": [self.summary(s) for s in self.spouses(pid)],
             "unions": unions,
             "evenements": events,
@@ -456,7 +466,8 @@ class Arbre:
             "temoins": self.temoins(pid),
             "apparitions": self.apparitions(pid),
             "medias": self.media(pid),
-            "enfants": [self.summary(c) for c in self.children(pid)],
+            "enfants": [dict(self.summary(c), autre_parent=(c["mere_id"] if c["pere_id"] == pid else c["pere_id"]))
+                        for c in self.children(pid)],
         }
 
     def count(self):

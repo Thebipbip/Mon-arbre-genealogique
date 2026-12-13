@@ -631,10 +631,15 @@ class Api:
         elif rel == "enfant":
             role = "mere" if p["sexe"] == "F" else "pere"
             a.set_parent(other, pid, role)
-            conj = a.spouses(pid)
-            if len(conj) == 1:
-                autre = conj[0]
-                a.set_parent(other, autre["id"], "pere" if role == "mere" else "mere")
+            autre_id = getattr(self, "_autre_parent", None)
+            if autre_id is None:
+                conj = a.spouses(pid)
+                autre_id = conj[0]["id"] if len(conj) == 1 else 0
+            if autre_id:
+                o = a.raw(autre_id)
+                if o:
+                    a.set_parent(other, autre_id, "pere" if role == "mere" else "mere")
+            self._autre_parent = None
         elif rel == "frere_soeur":
             self._share_parents(pid, other)
         else:
@@ -655,7 +660,8 @@ class Api:
 
     @safe
     @annulable
-    def add_relative(self, pid, rel, form):
+    def add_relative(self, pid, rel, form, autre_parent=None):
+        self._autre_parent = None if autre_parent is None else int(autre_parent or 0)
         pid = int(pid)
         a = self._arbre
         p = a.raw(pid)
@@ -677,7 +683,8 @@ class Api:
 
     @safe
     @annulable
-    def link_existing(self, pid, rel, other_id):
+    def link_existing(self, pid, rel, other_id, autre_parent=None):
+        self._autre_parent = None if autre_parent is None else int(autre_parent or 0)
         if int(pid) == int(other_id):
             raise ValueError("Choisis une autre personne")
         self._attach(int(pid), rel, int(other_id))
