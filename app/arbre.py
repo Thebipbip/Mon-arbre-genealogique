@@ -51,6 +51,13 @@ CREATE TABLE IF NOT EXISTS temoins (
 );
 CREATE INDEX IF NOT EXISTS idx_tem ON temoins(person_id);
 CREATE INDEX IF NOT EXISTS idx_tem_autre ON temoins(autre_id);
+CREATE TABLE IF NOT EXISTS taches (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE,
+  titre TEXT DEFAULT '', champ TEXT DEFAULT '', statut TEXT DEFAULT 'a_faire',
+  priorite INTEGER DEFAULT 0, notes TEXT DEFAULT '', cree TEXT DEFAULT '', maj TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_taches ON taches(person_id);
 CREATE TABLE IF NOT EXISTS media (
   id INTEGER PRIMARY KEY,
   person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE,
@@ -74,6 +81,8 @@ UNION_FIELDS = ["mariage_date", "mariage_lieu", "mariage_code", "divorce_date", 
                 "divorce_code", "notes"]
 ROLES_TEMOIN = {"parrain": "Parrain", "marraine": "Marraine", "temoin": "Témoin",
                 "declarant": "Déclarant", "officiant": "Officiant (prêtre, officier d'état civil)"}
+STATUTS_TACHE = {"a_faire": "À faire", "demande": "Demandé / en attente", "trouve": "Trouvé",
+                 "abandon": "Abandonné"}
 EVENT_TYPES = {"profession": "Profession", "domicile": "Domicile"}
 CHAMPS_SOURCE = {"general": "Général", "naissance": "Naissance", "bapteme": "Baptême",
                  "mariage": "Mariage", "divorce": "Divorce", "deces": "Décès",
@@ -278,6 +287,52 @@ class Arbre:
     def delete_citation(self, cid):
         self._x("DELETE FROM citations WHERE id = ?", (cid,))
 
+    # -- liste « à faire » -------------------------------------------------
+    def taches(self, pid=None, statut=None):
+        sql, prm = "SELECT * FROM taches WHERE 1 = 1", []
+        if pid is not None:
+            sql += " AND person_id = ?"
+            prm.append(pid)
+        if statut:
+            sql += " AND statut = ?"
+            prm.append(statut)
+        rows = self._q(sql + " ORDER BY statut = 'trouve', statut = 'abandon', priorite DESC, id", prm)
+        for r in rows:
+            r["personne"] = self.summary(self.raw(r["person_id"])) if r["person_id"] else None
+        return rows
+
+    def save_tache(self, form):
+        from datetime import date as _d
+        data = {k: (str(form.get(k) or "")).strip() for k in ("titre", "champ", "statut", "notes")}
+        if not data["titre"]:
+            raise ValueError("Indique ce qu'il faut faire")
+        if data["statut"] not in STATUTS_TACHE:
+            data["statut"] = "a_faire"
+        data["priorite"] = 1 if form.get("priorite") in (1, "1", True, "true") else 0
+        data["maj"] = _d.today().isoformat()
+        pid = int(form["person_id"]) if form.get("person_id") else None
+        if form.get("id"):
+            self._x(f"UPDATE taches SET {', '.join(f'{k} = ?' for k in data)}, person_id = ? WHERE id = ?",
+                    list(data.values()) + [pid, int(form["id"])])
+            return int(form["id"])
+        data["cree"] = data["maj"]
+        return self._x(f"INSERT INTO taches (person_id, {', '.join(data)}) VALUES (?, {', '.join('?' * len(data))})",
+                       [pid] + list(data.values())).lastrowid
+
+    def delete_tache(self, tid):
+        self._x("DELETE FROM taches WHERE id = ?", (int(tid),))
+
+    def beaux_enfants(self, pid):
+        """Enfants de ses conjoints nés d'une autre union."""
+        out, vus = [], {c["id"] for c in self.children(pid)}
+        for c in self.spouses(pid):
+            for e in self.children(c["id"]):
+                if e["id"] not in vus and e["id"] != pid:
+                    vus.add(e["id"])
+                    out.append(dict(self.summary(e), parent_id=c["id"],
+                                    parent=f"{c.get('prenoms') or ''} {c.get('nom') or ''}".strip()))
+        return out
+
     # -- témoins, parrains et marraines ------------------------------------
     def temoins(self, pid):
         rows = self._q("SELECT * FROM temoins WHERE person_id = ? ORDER BY champ, role, id", (pid,))
@@ -464,6 +519,8 @@ class Arbre:
             "evenements": events,
             "citations": self.citations(pid),
             "temoins": self.temoins(pid),
+            "taches": self.taches(pid),
+            "beaux_enfants": self.beaux_enfants(pid),
             "apparitions": self.apparitions(pid),
             "medias": self.media(pid),
             "enfants": [dict(self.summary(c), autre_parent=(c["mere_id"] if c["pere_id"] == pid else c["pere_id"]))

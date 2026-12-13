@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 4.7.0
+- Fusion de doublons : bouton « Fusionner… » sur la fiche, menu Outils, ou bouton « Fusionner » sur les doublons du contrôle de cohérence. Les deux fiches côte à côte, choix de la bonne valeur champ par champ ; tous les liens (parents, conjoints, enfants, sources, photos, témoins, tâches) sont conservés. Annulable avec Ctrl+Z.
+- Liste « à faire » : tâches par personne (à faire, demandé, trouvé, abandonné, prioritaire), vue d'ensemble dans Outils, ajout direct depuis « Chercher l'acte ».
+- Livre de famille en PDF (Imprimer / Exporter) : couverture, sommaire par génération, une page par personne avec photo, chronologie, famille avec renvois, témoins, notes et sources ; ascendance (Sosa) ou descendance.
+- Beaux-enfants : enfants du conjoint nés d'une autre union, affichés à part (pointillés) dans la vue famille et sur la fiche.
+- Frise : demi-frères et demi-sœurs nommés comme tels.
+
 ## 4.6.0
 - Remariages : les conjoints sont classés par date de mariage (« 1re union », « 2e union »).
 - Ajout d'un enfant : choix de l'autre parent parmi les conjoints (ou « autre personne ou inconnu »).

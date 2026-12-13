@@ -193,6 +193,9 @@ def build_html(arbre, pid, kind="ascendance", gens=5, fmt="A4", for_pdf=False):
         raise ValueError("Personne introuvable")
     gens = max(2, min(int(gens), 7))
     fmt = fmt if fmt in FORMATS else "A4"
+    if str(kind).startswith("livre"):
+        from .livre import page_html_livre
+        return page_html_livre(arbre, pid, gens, "descendance" if kind == "livre-desc" else "ascendance", for_pdf)
     if str(kind).startswith("eventail"):
         from .eventail import page_html_eventail
         return page_html_eventail(arbre, pid, gens, fmt, demi="360" not in kind, for_pdf=for_pdf,

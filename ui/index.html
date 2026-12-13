@@ -62,9 +62,12 @@
   .pbox .nm { font-weight: 600; font-size: 13px; line-height: 1.2; }
   .pbox .pr { font-size: 13px; }
   .pbox .dt { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  svg.links path.beau { stroke-dasharray: 4 4; }
   svg.links path.u1 { stroke: #b07a2a; } svg.links path.u2 { stroke: #5b7fa6; } svg.links path.u3 { stroke: #8a6fae; }
   .pbox .tag { font-size: 11px; color: #7a5a2f; margin-top: 3px; font-style: italic; }
   .egroup { display: flex; gap: 14px; padding: 18px 10px 6px; border-radius: 10px; position: relative; }
+  .egroup.beaux { border: 1px dashed var(--line); margin-left: 8px; }
+  .egroup.beaux .pbox { opacity: .85; }
   .egroup .glab { position: absolute; top: 0; left: 10px; font-size: 11px; color: var(--muted); white-space: nowrap; }
   .pbox .badge { position: absolute; top: 6px; right: 6px; font-size: 10px; background: var(--accent-soft);
                  color: var(--accent); padding: 1px 6px; border-radius: 99px; }
@@ -215,6 +218,7 @@
     <div class="menu-list" id="menuOutils">
       <a data-act="stats">Statistiques</a><a data-act="coherence">Contrôle de cohérence</a>
       <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><hr>
+      <a data-act="taches">Liste « à faire »</a><a data-act="fusion">Fusionner avec une autre fiche…</a><hr>
       <a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
     </div></div>
   <button id="btnPrint">Imprimer / Exporter</button>
@@ -412,6 +416,7 @@ function renderFamily() {
     <div class="row-label">Enfants</div>
     <div class="row" style="align-items:flex-start">
       ${groupesEnfants(d).map(g => `<div class="egroup">${g.label ? `<span class="glab">${esc(g.label)}</span>` : ''}${g.enf.map(x => box(x.s, { id: 'benf' + x.i })).join('')}</div>`).join('')}
+      ${beauxGroupes(d).map(g => `<div class="egroup beaux"><span class="glab">${esc(g.label)}</span>${g.enf.map(x => box(x.s, { id: 'bbe' + x.i, tag: x.s.sexe === 'F' ? 'belle-fille' : 'beau-fils' })).join('')}</div>`).join('')}
       ${box(null, { add: 'enfant', of: me.id, label: 'Enfant', id: 'benfAdd' })}
     </div>
     <svg class="links" id="links"></svg>
@@ -423,6 +428,16 @@ function renderFamily() {
     const me = document.getElementById('bme');
     if (me) me.scrollIntoView({ inline: 'center', block: 'nearest' });
   });
+}
+
+function beauxGroupes(d) {
+  const out = [];
+  (d.beaux_enfants || []).forEach((s, i) => {
+    let g = out.find(x => x.pid === s.parent_id);
+    if (!g) { g = { pid: s.parent_id, label: `enfants de ${s.parent} (autre union)`, enf: [] }; out.push(g); }
+    g.enf.push({ s, i });
+  });
+  return out;
 }
 
 function groupesEnfants(d) {
@@ -488,6 +503,13 @@ function drawLinks() {
     } else {
       paths.push(`<path d="M${a[0]},${a[1]} V${my} H${b[0]} V${b[1]}"/>`);
     }
+  });
+  (d.beaux_enfants || []).forEach((e, i) => {
+    const ci = d.conjoints.findIndex(c => c.id === e.parent_id);
+    const a = pt('bconj' + ci, 'bottom'), b = pt('bbe' + i, 'top');
+    if (!a || !b) return;
+    const my = (a[1] + b[1]) / 2 + 18;
+    paths.push(`<path class="beau" d="M${a[0]},${a[1]} V${my} H${b[0]} V${b[1]}"/>`);
   });
   // unions
   d.conjoints.forEach((_, i) => {
@@ -654,6 +676,7 @@ function renderFiche() {
     <div class="actions">
       <button class="primary" id="btnSave">Enregistrer</button>
       ${p.insee_key ? '<button id="btnUnlinkInsee" title="Retire le lien avec l\'enregistrement INSEE (les champs restent)">Délier de l\'INSEE</button>' : ''}
+      <button id="btnFusion" title="Cette fiche est un doublon d'une autre">Fusionner…</button>
       <div class="spacer"></div>
       <button class="danger" id="btnDelete">Supprimer</button>
     </div>
@@ -672,6 +695,9 @@ function renderFiche() {
       ${e.sourcee ? '' : `<button class="small" data-citfor="${e.champ}">+ source</button>`}</div>`).join('')}
     ${d.citations.map(citRow).join('') || '<div class="count">Aucune source détaillée.</div>'}
     <div class="actions" style="margin-top:6px"><button class="small" data-citadd="1">+ source</button></div>
+    <h4>À faire</h4>
+    ${(d.taches || []).map(t => tacheLigne(t, false)).join('') || '<div class="count">Rien à faire pour cette personne.</div>'}
+    <div class="actions" style="margin-top:6px"><button class="small" id="btnTache">+ tâche</button></div>
     <h4>Témoins, parrains et marraines</h4>
     ${d.temoins.map(t => `<div class="rel"><span class="lab">${esc(ROLES[t.role] || t.role)}</span>
       <span class="who" ${t.autre ? `data-id="${t.autre.id}"` : 'style="cursor:default"'}>${esc((t.prenoms || '') + ' ' + (t.nom || ''))}
@@ -686,6 +712,7 @@ function renderFiche() {
     ${relRow('Père', d.pere, 'pere')}${relRow('Mère', d.mere, 'mere')}
     ${d.conjoints.map(s => relRow('Conjoint', s, 'conjoint')).join('')}
     ${d.freres_soeurs.map(s => relRow('Fratrie', s, 'frere_soeur')).join('')}
+    ${(d.beaux_enfants || []).map(s => `<div class="rel"><span class="lab">Bel-enfant</span><span class="who" data-id="${s.id}">${esc(s.prenoms || '')} ${esc(s.nom)} <span class="count">${esc(s.dates)} · enfant de ${esc(s.parent)}</span></span></div>`).join('')}
     ${d.enfants.map(s => relRow(d.conjoints.length > 1 && s.autre_parent ? 'Enfant (' + ((d.conjoints.find(c => c.id === s.autre_parent) || {}).prenoms || '?') + ')' : 'Enfant', s, 'enfant')).join('')}
     <div class="actions">
       ${['pere', 'mere', 'conjoint', 'enfant', 'frere_soeur'].map(r => `<button class="small" data-addrel="${r}">+ ${REL_SHORT[r]}</button>`).join('')}
@@ -723,6 +750,9 @@ function renderFiche() {
     await call('unlink', p.id, el.dataset.unlink, +el.dataset.other); S.props = {}; focusPerson(p.id);
   }));
   $('#btnParente').onclick = () => openParente(p.id);
+  $('#btnFusion').onclick = () => choisirPourFusion(p.id);
+  $('#btnTache').onclick = () => openTacheModal({ person_id: p.id, personne: { id: p.id, nom: p.nom, prenoms: p.prenoms } }, () => focusPerson(p.id, false));
+  pane.querySelectorAll('[data-tache]').forEach(el => el.onclick = () => openTacheModal(d.taches.find(x => x.id === +el.dataset.tache), () => focusPerson(p.id, false)));
   $('#btnFrise').onclick = () => openFrise(p.id);
   pane.querySelectorAll('[data-addrel]').forEach(el => el.onclick = () => openRelModal(p.id, el.dataset.addrel));
   pane.querySelectorAll('[data-union]').forEach(el => el.onclick = (e) => { e.stopPropagation(); openUnionModal(p, d.unions.find(u => u.conjoint.id === +el.dataset.union)); });
@@ -809,7 +839,8 @@ async function openChercherActe(p, champ, conj, d) {
         : `<div class="note">${r.dep ? 'Installe les données complémentaires (page Sources) pour avoir le lien vers les archives du département.' : 'Choisis le lieu dans la liste des communes pour connaître le département.'}</div>`}
       <h4>Recherches pré-remplies</h4>
       ${r.liens.map(l => `<div class="rel"><span class="who" style="cursor:default">${esc(l.titre)}</span><button class="small" data-url="${esc(l.url)}">Ouvrir</button></div>`).join('')}
-      <div class="actions"><button class="primary" id="addsrc">J'ai trouvé l'acte : ajouter la source</button><button onclick="closeModal()">Fermer</button></div>`);
+      <div class="actions"><button class="primary" id="addsrc">J'ai trouvé l'acte : ajouter la source</button><button id="addtache">Ajouter à ma liste « à faire »</button><button onclick="closeModal()">Fermer</button></div>`);
+    $('#addtache', m).onclick = () => { closeModal(); openTacheModal({ person_id: p.id, personne: { id: p.id, nom: p.nom, prenoms: p.prenoms }, champ, titre: 'Trouver : ' + r.texte }, () => focusPerson(p.id, false)); };
     m.querySelectorAll('[data-url]').forEach(el => el.onclick = () => openUrl(el.dataset.url));
     $('#cpy', m).onclick = () => { navigator.clipboard && navigator.clipboard.writeText(r.texte).then(() => toast('Copié'), () => toast('Copie impossible', true)); };
     $('#addsrc', m).onclick = () => { closeModal(); openCitationModal(p, d, { champ, titre: r.acte + (r.commune ? ' — ' + r.commune : '') + (r.annee ? ' ' + r.annee : '') }); };
@@ -1274,7 +1305,9 @@ function openPrint() {
         <option value="ascendance">Arbre d'ascendance (parents, grands-parents… + liste Sosa)</option>
         <option value="descendance">Descendance (enfants, petits-enfants… avec conjoints)</option>
         <option value="eventail">Éventail (demi-cercle, numéros Sosa)</option>
-        <option value="eventail360">Éventail (cercle complet)</option></select></div>
+        <option value="eventail360">Éventail (cercle complet)</option>
+        <option value="livre">Livre de famille — ascendance (une page par personne)</option>
+        <option value="livre-desc">Livre de famille — descendance (une page par personne)</option></select></div>
       <div><label>Générations</label><select id="pGens">${[3,4,5,6,7].map(g => `<option ${g === 5 ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
       <div><label>Format (paysage)</label><select id="pFmt"><option>A4</option><option>A3</option></select></div>
     </div>
@@ -1423,7 +1456,7 @@ async function init() {
   const menu = $('#btnOutils').parentElement;
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
   document.addEventListener('click', () => menu.classList.remove('open'));
-  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)),
+  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), taches: () => openListeAFaire(), fusion: need((id) => choisirPourFusion(id)),
     backups: () => openSauvegardes(), maj: () => verifierMiseAJour(true), folder: () => guard(() => call('open_data_folder')) };
   menu.querySelectorAll('[data-act]').forEach(a => a.onclick = () => { menu.classList.remove('open'); acts[a.dataset.act](); });
   let st;
@@ -1449,5 +1482,6 @@ if (new URLSearchParams(location.search).has('dev')) window.addEventListener('lo
 <script src="analyses.js"></script>
 <script src="miseajour.js"></script>
 <script src="frise.js"></script>
+<script src="outils2.js"></script>
 </body>
 </html>

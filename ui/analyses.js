@@ -110,12 +110,14 @@ async function openCoherence() {
       && (!q || (a.nom + ' ' + a.message).toLowerCase().includes(q)));
     list.innerHTML = vis.length ? vis.slice(0, 1500).map((a, i) => `<div class="an-al ${a.gravite}" data-i="${alertes.indexOf(a)}">
         <span class="an-badge ${a.gravite}">${AN_GRAV[a.gravite]}</span>
-        <div><span class="n">${esc(a.nom)}</span> — <span class="m">${esc(a.message)}</span></div></div>`).join('')
+        <div style="flex:1"><span class="n">${esc(a.nom)}</span> — <span class="m">${esc(a.message)}</span></div>${a.autre_id && /^Doublon/.test(a.message) && window.openFusion ? `<button class="small" data-fu="${alertes.indexOf(a)}">Fusionner</button>` : ''}</div>`).join('')
       : `<div class="an-empty">${alertes.length ? 'Aucune alerte pour ce filtre.' : 'Aucune incohérence détectée. Bravo !'}</div>`;
   };
   m.querySelectorAll('.an-filters button').forEach(b => b.onclick = () => { filtre = b.dataset.f; draw(); });
   $('#anQ', m).oninput = draw;
   list.onclick = (e) => {
+    const fu = e.target.closest('[data-fu]');
+    if (fu) { const a = alertes[+fu.dataset.fu]; closeModal(); openFusion(a.autre_id, a.person_id); return; }
     const el = e.target.closest('.an-al');
     if (!el) return;
     const a = alertes[+el.dataset.i];

@@ -90,7 +90,8 @@ def frise(arbre, pid):
     for fr in arbre.siblings(pid):
         d = fr["naiss_date"]
         if d and naiss and d > naiss:
-            ev(d, f"Naissance de {'sa sœur' if fr.get('sexe') == 'F' else 'son frère' if fr.get('sexe') == 'M' else ''} "
+            demi = (fr["pere_id"] or None) != (p["pere_id"] or None) or (fr["mere_id"] or None) != (p["mere_id"] or None)
+            ev(d, f"Naissance de {'sa ' + ('demi-' if demi else '') + 'sœur' if fr.get('sexe') == 'F' else 'son ' + ('demi-' if demi else '') + 'frère' if fr.get('sexe') == 'M' else ''} "
                f"{fr.get('prenoms') or ''}".strip(), "famille", _nom(fr), fr["id"], fr["naiss_lieu"])
     ev(p["deces_date"], "Décès", "perso", lieu=p["deces_lieu"])
     ev(p.get("inhum_date"), "Inhumation", "perso", lieu=p.get("inhum_lieu"))

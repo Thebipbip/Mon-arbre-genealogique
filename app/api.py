@@ -438,6 +438,34 @@ class Api:
         self._arbre.delete_temoin(int(tid))
         return True
 
+    # -- doublons ------------------------------------------------------------
+    @safe
+    def comparer(self, a, b):
+        from .fusion import comparer
+        return comparer(self._arbre, int(a), int(b))
+
+    @safe
+    @annulable
+    def fusionner(self, garder, supprimer, choix=None):
+        from .fusion import fusionner
+        return {"id": fusionner(self._arbre, int(garder), int(supprimer), choix or {})}
+
+    # -- liste « à faire » ----------------------------------------------------
+    @safe
+    def taches(self, statut=""):
+        return self._arbre.taches(None, statut or None)
+
+    @safe
+    @annulable
+    def save_tache(self, form):
+        return self._arbre.save_tache(form or {})
+
+    @safe
+    @annulable
+    def delete_tache(self, tid):
+        self._arbre.delete_tache(int(tid))
+        return True
+
     @safe
     def frise(self, pid):
         from .frise import frise
