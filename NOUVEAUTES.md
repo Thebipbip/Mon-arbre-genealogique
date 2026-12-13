@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.3.1
+- Mise à jour automatique (Windows) : corrige le blocage sur une fenêtre noire « find » pendant l'installation. L'application se ferme désormais complètement, l'attente est limitée à 30 secondes et la fenêtre n'apparaît plus.
+
 ## 4.3.0
 - Lieux : la saisie d'une commune (naissance, baptême, décès, inhumation, mariage, domicile…) propose l'orthographe officielle avec le code postal, ex. « Montreuil-sur-Mer (62170) », via l'API de géocodage de l'IGN (ex-API Adresse). Hors connexion ou pour une commune disparue, les communes du fichier INSEE restent proposées.
 - Propositions : boutons pour n'afficher que l'identité, le père, la mère, les frères, les sœurs ou les enfants.

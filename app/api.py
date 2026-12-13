@@ -119,6 +119,10 @@ class Api:
         win = getattr(self, "_window", None)
         if win is not None:
             threading.Timer(0.8, win.destroy).start()
+        # quitte pour de bon : des tâches en arrière-plan ne doivent pas bloquer la mise à jour
+        t = threading.Timer(3.0, lambda: os._exit(0))
+        t.daemon = True
+        t.start()
         return True
 
     # -- historique --------------------------------------------------------

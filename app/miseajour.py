@@ -184,14 +184,16 @@ class MiseAJour:
             # chemins passés en arguments (Unicode) : pas de souci d'accents dans le .bat
             subprocess.Popen(["cmd", "/c", str(script), str(cible), str(nouvelle),
                               str(cible) + ".ancienne", str(self.dir / "installation.log")],
-                             creationflags=0x08000000 | 0x00000008, close_fds=True)
+                             creationflags=0x08000000 | 0x00000200, close_fds=True,  # sans fenêtre
+                             cwd=str(self.dir))  # pas dans le dossier à remplacer
         else:
             script = self.dir / "installer_maj.sh"
             script.write_text(_SH.format(pid=pid, cible=_q(cible), nouvelle=_q(nouvelle),
                                          ancienne=_q(str(cible) + ".ancienne"),
                                          log=_q(self.dir / "installation.log")), encoding="utf-8")
             script.chmod(0o755)
-            subprocess.Popen(["/bin/bash", str(script)], start_new_session=True, close_fds=True)
+            subprocess.Popen(["/bin/bash", str(script)], start_new_session=True, close_fds=True,
+                             cwd=str(self.dir))
         return True
 
     def _nettoyer_ancienne(self):
@@ -222,10 +224,18 @@ set "NOUVELLE=%~2"
 set "ANCIENNE=%~3"
 set "LOG=%~4"
 echo Mise a jour de Mon arbre genealogique > "%LOG%"
+:: attend la fermeture de l'application (30 s au plus, puis fermeture forcee)
+set /a N=0
 :attente
-tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul
-if not errorlevel 1 (timeout /t 1 /nobreak >nul & goto attente)
-timeout /t 1 /nobreak >nul
+"%SystemRoot%\System32\tasklist.exe" /FI "PID eq {pid}" /NH 2>nul | "%SystemRoot%\System32\find.exe" " {pid} " >nul
+if errorlevel 1 goto fermee
+set /a N+=1
+if %N% GEQ 30 "%SystemRoot%\System32\taskkill.exe" /PID {pid} /T /F >> "%LOG%" 2>&1
+if %N% GEQ 40 goto fermee
+"%SystemRoot%\System32\ping.exe" -n 2 127.0.0.1 >nul
+goto attente
+:fermee
+"%SystemRoot%\System32\ping.exe" -n 3 127.0.0.1 >nul
 if exist "%ANCIENNE%" rmdir /s /q "%ANCIENNE%"
 move "%CIBLE%" "%ANCIENNE%" >> "%LOG%" 2>&1
 if errorlevel 1 goto echec_deplacement
@@ -248,8 +258,13 @@ NOUVELLE={nouvelle}
 ANCIENNE={ancienne}
 LOG={log}
 echo "Mise à jour de Mon arbre généalogique" > "$LOG"
-while kill -0 {pid} 2>/dev/null; do sleep 1; done
-sleep 1
+n=0
+while kill -0 {pid} 2>/dev/null; do
+  n=$((n+1)); [ $n -ge 30 ] && kill -9 {pid} 2>/dev/null
+  [ $n -ge 40 ] && break
+  sleep 1
+done
+sleep 2
 rm -rf "$ANCIENNE"
 if ! mv "$CIBLE" "$ANCIENNE" >> "$LOG" 2>&1; then open "$CIBLE"; exit 1; fi
 if mv "$NOUVELLE" "$CIBLE" >> "$LOG" 2>&1 && [ -d "$CIBLE/Contents/MacOS" ]; then
