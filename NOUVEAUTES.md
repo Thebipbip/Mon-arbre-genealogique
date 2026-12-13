@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 4.3.2
+- Le numéro de version est affiché en bas de la fenêtre.
+- Version de test de la mise à jour automatique.
+
 ## 4.3.1
 - Mise à jour automatique (Windows) : corrige le blocage sur une fenêtre noire « find » pendant l'installation. L'application se ferme désormais complètement, l'attente est limitée à 30 secondes et la fenêtre n'apparaît plus.
 

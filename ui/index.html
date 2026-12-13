@@ -244,7 +244,7 @@
 </main>
 
 <footer>
-  <span>Créé par Aurélien Lefebvre</span><span>·</span>
+  <span>Créé par Aurélien Lefebvre</span><span>·</span><span id="verApp"></span><span>·</span>
   <span>Données : INSEE (décès, noms, prénoms), data.gouv.fr, Open Archives, BnF Gallica, Wikidata</span>
 </footer>
 
@@ -1297,6 +1297,7 @@ async function init() {
   const list = await call('list_persons', '').catch(() => []);
   if (list.length) focusPerson(list[0].id);
   initHistorique();
+  if (S.status && S.status.version) $('#verApp').textContent = 'version ' + S.status.version;
   setTimeout(() => verifierMiseAJour(false), 4000);
 }
 
