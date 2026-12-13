@@ -210,7 +210,7 @@
   <div class="menu"><button id="btnOutils">Outils ▾</button>
     <div class="menu-list" id="menuOutils">
       <a data-act="stats">Statistiques</a><a data-act="coherence">Contrôle de cohérence</a>
-      <a data-act="parente">Calcul de parenté</a><hr>
+      <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><hr>
       <a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
     </div></div>
   <button id="btnPrint">Imprimer / Exporter</button>
@@ -659,6 +659,7 @@ function renderFiche() {
     <div class="actions">
       ${['pere', 'mere', 'conjoint', 'enfant', 'frere_soeur'].map(r => `<button class="small" data-addrel="${r}">+ ${REL_SHORT[r]}</button>`).join('')}
       <button class="small" id="btnParente">Lien de parenté avec…</button>
+      <button class="small" id="btnFrise">Frise chronologique</button>
     </div>`;
   bindCommunes(pane);
   const reload = () => focusPerson(p.id, false);
@@ -691,6 +692,7 @@ function renderFiche() {
     await call('unlink', p.id, el.dataset.unlink, +el.dataset.other); S.props = {}; focusPerson(p.id);
   }));
   $('#btnParente').onclick = () => openParente(p.id);
+  $('#btnFrise').onclick = () => openFrise(p.id);
   pane.querySelectorAll('[data-addrel]').forEach(el => el.onclick = () => openRelModal(p.id, el.dataset.addrel));
   pane.querySelectorAll('[data-union]').forEach(el => el.onclick = (e) => { e.stopPropagation(); openUnionModal(p, d.unions.find(u => u.conjoint.id === +el.dataset.union)); });
   pane.querySelectorAll('[data-ev]').forEach(el => el.onclick = () => openEventModal(p, d.evenements.find(x => x.id === +el.dataset.ev)));
@@ -1383,7 +1385,7 @@ async function init() {
   const menu = $('#btnOutils').parentElement;
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
   document.addEventListener('click', () => menu.classList.remove('open'));
-  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)),
+  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)),
     backups: () => openSauvegardes(), maj: () => verifierMiseAJour(true), folder: () => guard(() => call('open_data_folder')) };
   menu.querySelectorAll('[data-act]').forEach(a => a.onclick = () => { menu.classList.remove('open'); acts[a.dataset.act](); });
   let st;
@@ -1408,5 +1410,6 @@ if (new URLSearchParams(location.search).has('dev')) window.addEventListener('lo
 <script src="eventail.js"></script>
 <script src="analyses.js"></script>
 <script src="miseajour.js"></script>
+<script src="frise.js"></script>
 </body>
 </html>

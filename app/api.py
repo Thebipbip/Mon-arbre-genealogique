@@ -439,6 +439,11 @@ class Api:
         return True
 
     @safe
+    def frise(self, pid):
+        from .frise import frise
+        return frise(self._arbre, int(pid))
+
+    @safe
     def chercher_acte(self, pid, champ, conjoint=None):
         return chercher_acte(self._arbre, self._extra, int(pid), champ,
                              int(conjoint) if conjoint else None)

@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.5.0
+- Frise chronologique d'une vie (bouton sur la fiche ou Outils) : naissance, baptême, mariages, naissances des enfants et des frères et sœurs, décès des proches, professions et domiciles, avec l'âge à chaque étape ; grands événements de l'histoire de France en arrière-plan (guerres, épidémies, changements de régime) ; tableau chronologique détaillé ; impression.
+
 ## 4.4.0
 - Sources : sur chaque fiche, l'état de chaque information (naissance, baptême, mariage, décès, inhumation) — sourcée ✓ ou non ✗ — avec un bouton « Chercher l'acte » : texte de recherche à copier, conseils (registres paroissiaux avant 1793, actes de moins de 75 ans en mairie, tables décennales), lien vers les archives du département, recherches FamilySearch et Geneanet pré-remplies (lieu et année).
 - Liste des personnes : filtre « fiches sans source », « naissance non sourcée », etc.
