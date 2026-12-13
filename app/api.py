@@ -1,5 +1,6 @@
 """Fonctions appelées par l'interface (pont JavaScript ↔ Python)."""
 import functools
+from pathlib import Path
 import os
 import subprocess
 import sys
@@ -618,6 +619,70 @@ class Api:
                                                "lien": x.get("lien", ""), "notes": "Lu par l'IA, à vérifier"})
             n += 1
         return {"ajoutes": n}
+
+    # -- saisie rapide d'un acte (IA) ----------------------------------------
+    @safe
+    def saisie_analyser(self, texte="", media_id=None, sujet_id=None, content_b64=None, ext=".jpg"):
+        from .saisie import extraire, proposer
+        chemin = None
+        if content_b64:
+            import base64
+            import tempfile
+            ext = ext if str(ext).startswith(".") else "." + str(ext)
+            fd, tmp = tempfile.mkstemp(suffix=ext.lower())
+            with os.fdopen(fd, "wb") as f:
+                f.write(base64.b64decode(content_b64))
+            self._saisie_tmp = chemin = Path(tmp)
+        elif media_id:
+            m = self._arbre.media_item(int(media_id))
+            if not m:
+                raise ValueError("Document introuvable")
+            chemin = self._photos.path(m["fichier"])
+        if not (texte or "").strip() and not chemin:
+            raise ValueError("Colle le texte de l'acte ou choisis un document")
+        acte = extraire(self._ia, (texte or "").strip() or None, chemin)
+        res = proposer(self._arbre, acte, sujet_id, self._communes)
+        res["transcription"] = acte.get("transcription") or ""
+        res["modele"] = acte.get("modele")
+        return res
+
+    @safe
+    @annulable
+    def saisie_appliquer(self, plan):
+        from .saisie import appliquer
+        r = appliquer(self._arbre, plan)
+        tmp = getattr(self, "_saisie_tmp", None)
+        if plan.get("joindre") and tmp and Path(tmp).exists() and r.get("sujet"):
+            name = self._photos.add_file(str(tmp), allow_docs=True)
+            t = (plan.get("acte") or {}).get("type_acte") or "acte"
+            mid = self._arbre.add_media(r["sujet"], name, "document", f"Acte de {t}")
+            cit = self._arbre._q("SELECT id FROM citations WHERE person_id = ? ORDER BY id DESC LIMIT 1", (r["sujet"],))
+            if cit and plan.get("source"):
+                self._arbre._x("UPDATE citations SET media_id = ? WHERE id = ?", (mid, cit[0]["id"]))
+            self._saisie_tmp = None
+        return r
+
+    # -- site web ---------------------------------------------------------------
+    @safe
+    def export_site(self, options=None):
+        from .siteweb import generer
+        o = options or {}
+        titre = (o.get("titre") or "").strip() or "Notre arbre généalogique"
+        nom = "".join(c for c in titre if c.isalnum() or c in " -_").strip() or "Arbre"
+        win = getattr(self, "_window", None)
+        if win is not None:
+            import webview
+            res = win.create_file_dialog(webview.FOLDER_DIALOG)
+            if not res:
+                return {"cancelled": True}
+            parent = Path(res[0] if isinstance(res, (list, tuple)) else res)
+        else:
+            parent = self._dir / "exports"
+            parent.mkdir(exist_ok=True)
+        r = generer(self._arbre, self._photos, parent / f"{nom} - site", titre, bool(o.get("notes", True)),
+                    bool(o.get("sources", True)), bool(o.get("masquer_vivants")), o.get("racine"))
+        self._reveal(Path(r["dossier"]) / "index.html")
+        return r
 
     # -- anniversaires ----------------------------------------------------------
     @safe

@@ -220,6 +220,7 @@
       <a data-act="recherche">Recherche avancée</a><a data-act="stats">Statistiques</a><a data-act="branches">Statistiques par branche</a><a data-act="coherence">Contrôle de cohérence</a>
       <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><hr>
       <a data-act="taches">Liste « à faire »</a><a data-act="anniv">Anniversaires</a><a data-act="fusion">Fusionner avec une autre fiche…</a><hr>
+      <a data-act="saisie">Saisie rapide d'un acte (IA)…</a><a data-act="site">Créer le site web de l'arbre…</a><hr>
       <a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
     </div></div>
   <button id="btnPrint">Imprimer / Exporter</button>
@@ -307,6 +308,7 @@ async function guard(fn) { try { return await fn(); } catch (e) { toast(e.messag
 let pollTimer = null;
 async function refreshStatus() {
   S.status = await call('status');
+  if (window.appliquerApparence && S.status.reglages) appliquerApparence(S.status.reglages.theme, S.status.reglages.taille_texte);
   const st = S.status.insee;
   const chip = $('#chip');
   if (st.phase === 'ready') {
@@ -709,7 +711,7 @@ function renderFiche() {
     <div class="actions" style="margin-top:6px"><button class="small" data-temadd="parrain">+ parrain</button><button class="small" data-temadd="marraine">+ marraine</button><button class="small" data-temadd="temoin">+ témoin</button></div>
     <h4>Photos et documents</h4>
     <div class="mgrid">${d.medias.map(mediaCard).join('') || '<div class="count">Aucun.</div>'}</div>
-    <div class="actions" style="margin-top:6px"><button class="small" data-madd="photo">+ photo</button><button class="small" data-madd="document">+ document (acte scanné, PDF…)</button></div>
+    <div class="actions" style="margin-top:6px"><button class="small" data-madd="photo">+ photo</button><button class="small" data-madd="document">+ document (acte scanné, PDF…)</button><button class="small" data-saisie="1">Saisir un acte avec l'IA…</button></div>
     <h4>Relations</h4>
     ${relRow('Père', d.pere, 'pere')}${relRow('Mère', d.mere, 'mere')}
     ${d.conjoints.map(s => relRow('Conjoint', s, 'conjoint')).join('')}
@@ -771,6 +773,7 @@ function renderFiche() {
   pane.querySelectorAll('[data-media]').forEach(el => el.onclick = () => openMedia(+el.dataset.media));
   pane.querySelectorAll('[data-main]').forEach(el => el.onclick = () => guard(async () => { await call('set_main_photo', +el.dataset.main); reload(); }));
   pane.querySelectorAll('[data-mdel]').forEach(el => el.onclick = () => confirmBox('Supprimer ce document de la fiche ?', async () => { await call('delete_media', +el.dataset.mdel); reload(); }));
+  pane.querySelectorAll('[data-saisie]').forEach(el => el.onclick = () => openSaisieActe(p.id));
   pane.querySelectorAll('[data-ocr]').forEach(el => el.onclick = () => openOCR(+el.dataset.ocr, p.id));
   pane.querySelectorAll('[data-medit]').forEach(el => el.onclick = () => openMediaModal(d.medias.find(x => x.id === +el.dataset.medit)));
   pane.querySelectorAll('[data-madd]').forEach(el => el.onclick = () => guard(async () => {
@@ -1397,6 +1400,14 @@ function openSettings() {
       Rechercher les mises à jour au démarrage (version actuelle : ${esc(S.status.version || '')})</label>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="sAnniv" style="width:auto" ${r.anniv_demarrage !== '0' ? 'checked' : ''}>
       Signaler au démarrage les anniversaires du jour (naissances, mariages, décès de l'arbre)</label>
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+      <label style="margin:0">Apparence <select id="sTheme" style="width:auto;margin-left:6px">
+        <option value="clair" ${(r.theme || 'clair') === 'clair' ? 'selected' : ''}>Claire</option>
+        <option value="sombre" ${r.theme === 'sombre' ? 'selected' : ''}>Sombre</option>
+        <option value="systeme" ${r.theme === 'systeme' ? 'selected' : ''}>Comme le système</option></select></label>
+      <label style="margin:0">Taille du texte <select id="sTaille" style="width:auto;margin-left:6px">
+        ${[90, 100, 110, 125, 140].map(t => `<option value="${t}" ${String(r.taille_texte || 100) === String(t) ? 'selected' : ''}>${t} %</option>`).join('')}</select></label>
+    </div>
     <label>Propositions affichées par catégorie</label><input type="number" id="sMax" min="5" max="500" value="${esc(r.max_props)}" style="width:120px">
     <h4>Lecture des actes manuscrits par IA (Google Gemini)</h4>
     <p class="count">Crée une clé sur Google AI Studio (aistudio.google.com, menu « Get API key »), puis colle-la ici. Elle reste sur cet ordinateur (hors sauvegardes et exports). Les images transcrites sont envoyées à Google.</p>
@@ -1416,11 +1427,12 @@ function openSettings() {
     </div>
     <p class="count">Données complémentaires : ${S.status.complements.phase === 'ready' ? 'installées le ' + esc(S.status.complements.imported) : 'non installées'}.</p>
     <div class="actions"><button class="primary" id="ok">Enregistrer</button><button id="cancel">Fermer</button></div>`);
-  $('#cancel', m).onclick = closeModal;
+  $('#cancel', m).onclick = () => { appliquerApparence(r.theme, r.taille_texte); closeModal(); };
   $('#sReinstall', m).onclick = () => guard(async () => { await call('install_insee'); closeModal(); refreshStatus(); });
   $('#sComp', m).onclick = () => guard(async () => { await call('install_complements'); closeModal(); toast('Installation des données complémentaires lancée'); pollComplements(); });
   const majIA = (e) => { $('#sCleEtat', m).textContent = e.active ? `Clé enregistrée (${e.cle_masquee}) — modèle : ${e.modele || 'automatique'}` : 'Aucune clé : la transcription par IA est désactivée.'; };
   call('ia_etat').then(majIA).catch(() => {});
+  $('#sTheme', m).onchange = $('#sTaille', m).onchange = () => appliquerApparence($('#sTheme', m).value, $('#sTaille', m).value);
   $('#sCleOk', m).onclick = () => guard(async () => { $('#sCleEtat', m).textContent = 'Test de la clé…'; const r = await call('ia_enregistrer', $('#sCle', m).value); $('#sCle', m).value = ''; majIA(await call('ia_etat')); toast('Clé Gemini valide (' + r.modele + ')'); });
   $('#sCleDel', m).onclick = () => guard(async () => { await call('ia_enregistrer', ''); majIA(await call('ia_etat')); });
   const majSync = (e) => { S._syncDossier = e.dossier || ''; $('#sSync', m).value = e.dossier || '';
@@ -1434,6 +1446,8 @@ function openSettings() {
     await call('set_setting', 'en_ligne', $('#sOnline', m).checked ? '1' : '0');
     await call('set_setting', 'maj_auto', $('#sMaj', m).checked ? '1' : '0');
     await call('set_setting', 'anniv_demarrage', $('#sAnniv', m).checked ? '1' : '0');
+    await call('set_setting', 'theme', $('#sTheme', m).value);
+    await call('set_setting', 'taille_texte', $('#sTaille', m).value);
     if ($('#sSync', m).value.trim() !== (S._syncDossier || '')) await call('sync_definir', $('#sSync', m).value);
     S.src = null;
     closeModal(); await refreshStatus(); S.props = {}; loadProps();
@@ -1487,6 +1501,7 @@ async function init() {
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
   document.addEventListener('click', () => menu.classList.remove('open'));
   const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), taches: () => openListeAFaire(), anniv: () => openAnniversaires(), recherche: () => openRecherche(), branches: need((id) => openBranches(id)), fusion: need((id) => choisirPourFusion(id)),
+    saisie: () => openSaisieActe(S.current || null), site: () => openSiteWeb(),
     backups: () => openSauvegardes(), maj: () => verifierMiseAJour(true), folder: () => guard(() => call('open_data_folder')) };
   menu.querySelectorAll('[data-act]').forEach(a => a.onclick = () => { menu.classList.remove('open'); acts[a.dataset.act](); });
   let st;
@@ -1508,6 +1523,7 @@ window.addEventListener('pywebviewready', start);
 // mode navigateur (dev_server.py) : pas de pywebview, appels HTTP
 if (new URLSearchParams(location.search).has('dev')) window.addEventListener('load', start);
 </script>
+<script src="theme.js"></script>
 <script src="historique.js"></script>
 <script src="carte.js"></script>
 <script src="eventail.js"></script>
@@ -1517,5 +1533,6 @@ if (new URLSearchParams(location.search).has('dev')) window.addEventListener('lo
 <script src="outils2.js"></script>
 <script src="arbrecomplet.js"></script>
 <script src="outils3.js"></script>
+<script src="saisie.js"></script>
 </body>
 </html>

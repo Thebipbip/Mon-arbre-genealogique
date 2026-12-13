@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 4.11.0
+- Saisie rapide d'un acte par IA (Outils, ou « Saisir un acte avec l'IA… » sur une fiche) : colle le texte de l'acte ou donne une image / un PDF. L'IA repère la personne, les parents, les époux et leurs parents, les parrains, marraines et témoins. Avant toute création, le logiciel cherche chaque personne dans l'arbre (nom, prénoms, âge, liens déjà connus) et propose de compléter la fiche existante : seuls les champs vides sont remplis, rien n'est écrasé. Les autres personnes sont créées et reliées (parents, union avec date et lieu du mariage), métiers et domiciles datés ajoutés, témoins enregistrés, source créée avec le texte, image de l'acte jointe. Tout est vérifiable avant validation et annulable.
+- Site web de l'arbre (Outils) : un dossier avec une page index.html à ouvrir dans n'importe quel navigateur, plus un .zip à envoyer à la famille. Recherche, fiches avec photos, événements, famille, ascendance, notes et sources (au choix), option pour masquer les personnes probablement vivantes. En lecture seule et sans Internet.
+- Apparence (Réglages) : thème clair, sombre ou selon le système, et taille du texte de 90 à 140 %.
+
 ## 4.10.0
 - Transcription des actes manuscrits par IA (Google Gemini) : ajoute ta clé dans les Réglages, puis « lire le texte » › « Transcrire avec l'IA » sur un acte scanné. Transcription ligne par ligne (mots douteux marqués [?]) et informations lues (type d'acte, date, lieu, parents, parrain, marraine, témoins), avec ajout des parrains, marraines et témoins à la fiche.
 - Rapports imprimables (Imprimer / Exporter) : fiche individuelle, fiche familiale (couple, parents, enfants), liste détaillée des descendants (dates, lieux, métiers, conjoints).
