@@ -222,10 +222,10 @@
   <div class="menu"><button id="btnOutils">Outils ▾</button>
     <div class="menu-list" id="menuOutils">
       <a data-act="recherche">Recherche avancée</a><a data-act="stats">Statistiques</a><a data-act="branches">Statistiques par branche</a><a data-act="coherence">Contrôle de cohérence</a>
-      <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><a data-act="sosa">Ascendance Sosa…</a><hr>
+      <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><a data-act="sosa">Ascendance Sosa…</a><a data-act="affiche">Affiche grand format…</a><hr>
       <a data-act="taches">Liste « à faire »</a><a data-act="anniv">Anniversaires</a><a data-act="fusion">Fusionner avec une autre fiche…</a><hr>
       <a data-act="saisie">Saisie rapide d'un acte (IA)…</a><a data-act="site">Créer le site web de l'arbre…</a><hr>
-      <a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
+      <a data-act="raccourcis">Raccourcis clavier</a><a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
     </div></div>
   <button id="btnPrint">Imprimer / Exporter</button>
   <button id="btnSources">Sources</button>
@@ -255,6 +255,7 @@
 
   <section id="center">
     <div id="installBanner" class="banner hidden"></div>
+    <div id="navbar"><button id="navPrec" title="Fiche précédente (Alt + ←)" disabled>‹ Précédente</button><button id="navSuiv" title="Fiche suivante (Alt + →)" disabled>Suivante ›</button><button id="navAcc" title="Page d'accueil (Alt + Début)">Accueil</button></div>
     <div id="family"></div>
   </section>
 
@@ -363,11 +364,15 @@ async function refreshList() {
   const list = await call('list_persons', q, f);
   $('#count').textContent = f ? `${list.length} fiche(s) à sourcer sur ${S.status ? S.status.personnes : '?'}`
     : `${S.status ? S.status.personnes : list.length} personne(s) dans l'arbre`;
-  $('#plist').innerHTML = list.map(p => `
+  const favs = q ? [] : list.filter(p => p.favori);
+  const autres = favs.length ? list.filter(p => !p.favori) : list;
+  const itemHtml = (p) => `
     <div class="item ${p.sexe} ${p.id === S.current ? 'sel' : ''}" data-id="${p.id}">
       <div class="n">${esc(p.nom)} ${esc(p.prenoms) || (p.placeholder ? '<i>(à identifier)</i>' : '')}${p.sosa ? `<span class="sosa-l" title="Numéro Sosa">${p.sosa}</span>` : ''}</div>
       <div class="d">${[p.dates, p.lieu].filter(Boolean).map(esc).join(' · ')}</div>
-    </div>`).join('') || '<div class="count">Aucune personne.</div>';
+    </div>`;
+  $('#plist').innerHTML = (favs.length ? `<div class="grp">★ Épinglées</div>${favs.map(itemHtml).join('')}<div class="grp">Toutes les personnes</div>` : '')
+    + (autres.map(itemHtml).join('') || '<div class="count">Aucune personne.</div>');
   $('#plist').querySelectorAll('.item').forEach(el => el.onclick = () => focusPerson(+el.dataset.id));
 }
 
@@ -390,6 +395,7 @@ function box(p, opts = {}) {
 function renderFamily() {
   const f = $('#family');
   const d = S.detail;
+  if (!d && S.status && S.status.personnes > 0) { renderAccueil(f); return; }
   if (!d) {
     f.innerHTML = `<div class="welcome"><h2>Commence ton arbre</h2>
       <p>Ajoute une première personne (toi, un parent ou un grand-parent) avec ce que tu sais :
@@ -632,6 +638,16 @@ const lieuInput = (id, label, val, code) => `<div class="ac"><label>${label}</la
 const dateInput = (id, label, val) => `<div><label>${label}</label><input id="${id}" value="${esc(val || '')}" placeholder="${DATE_PH}"></div>`;
 const when = (a, b) => a && b ? `${a} → ${b}` : a ? `depuis ${a}` : b ? `jusqu'en ${b}` : '';
 
+function reperesBloc(d) {
+  const r = d.reperes; if (!r) return '';
+  const l = [];
+  if (r.deces) l.push(`décès à <b>${esc(r.deces)}</b>`);
+  r.unions.forEach(u => l.push(`mariage à <b>${esc(u.moi || '?')}</b>${u.conjoint ? ` avec ${esc(u.conjoint)}${u.lui ? ` (${esc(u.lui)})` : ''}` : ''}`));
+  if (r.enfants.length) l.push(`${r.enfants.length > 1 ? 'enfants' : 'enfant'} à ${r.enfants.map(c => `<b>${esc(c.age)}</b>${r.enfants.length > 1 ? ` (${esc(c.prenoms.split(' ')[0])})` : ''}`).join(', ')}`);
+  if (!l.length && !r.alertes.length) return '';
+  return `<div class="reperes">Âges : ${l.join(' · ') || '—'}${r.alertes.map(a => `<div class="al">⚠ ${esc(a)}</div>`).join('')}</div>`;
+}
+
 function sosaBloc(d) {
   const so = d.sosa || {}, id = d.fiche.id;
   const bloc = (badge, texte, liens) => `<div class="sosa-b"><div class="r1">${badge}${liens}</div>${texte ? `<div class="r2">${texte}</div>` : ''}</div>`;
@@ -691,9 +707,11 @@ function renderFiche() {
     <div class="photo-row">
       ${p.photo_url ? `<img class="ph-img" id="phImg" src="${p.photo_url}" alt="Photo">` : '<div class="ph-empty">Pas de photo</div>'}
       <div class="btns"><button class="small" id="btnPhoto">${p.photo_url ? 'Changer la photo' : 'Ajouter une photo'}</button>
-        ${p.photo_url ? '<button class="small" id="btnPhotoDel">Ne plus l\'afficher</button>' : ''}</div>
+        ${p.photo_url ? '<button class="small" id="btnPhotoDel">Ne plus l\'afficher</button>' : ''}
+        <button class="small star" id="btnFav" title="${d.favori ? 'Retirer des personnes épinglées' : 'Épingler en haut de la liste'}">${d.favori ? '★ Épinglée' : '☆ Épingler'}</button></div>
     </div>
     ${sosaBloc(d)}
+    ${reperesBloc(d)}
     ${formHtml(p, 'f', true)}
     <div class="actions">
       <button class="primary" id="btnSave">Enregistrer</button>
@@ -791,6 +809,7 @@ function renderFiche() {
   pane.querySelectorAll('[data-media]').forEach(el => el.onclick = () => openMedia(+el.dataset.media));
   pane.querySelectorAll('[data-main]').forEach(el => el.onclick = () => guard(async () => { await call('set_main_photo', +el.dataset.main); reload(); }));
   pane.querySelectorAll('[data-mdel]').forEach(el => el.onclick = () => confirmBox('Supprimer ce document de la fiche ?', async () => { await call('delete_media', +el.dataset.mdel); reload(); }));
+  $('#btnFav', pane).onclick = () => basculerFavori(p.id);
   pane.querySelectorAll('[data-sosa1]').forEach(el => el.onclick = () => guard(async () => {
     await call('sosa_definir', +el.dataset.sosa1 || null); toast(+el.dataset.sosa1 ? 'Numéros Sosa calculés à partir de cette personne' : 'Numérotation Sosa retirée');
     await refreshAll(); focusPerson(p.id, false);
@@ -1329,6 +1348,7 @@ function openPrint() {
   if (!S.detail) { toast('Sélectionne d\'abord une personne', true); return; }
   const f = S.detail.fiche;
   const m = modal(`<h3>Imprimer ou exporter l'arbre de ${esc((f.prenoms || '') + ' ' + f.nom)}</h3>
+    <p class="count">Pour une grande affiche (A3 à A0) à faire imprimer : <a class="lnk" onclick="closeModal(); openAffiche(${f.id})">Affiche grand format…</a></p>
     <div class="form">
       <div class="full"><label>Type</label><select id="pKind">
         <option value="ascendance">Arbre d'ascendance (parents, grands-parents… + liste Sosa)</option>
@@ -1492,6 +1512,7 @@ function showTab(t) {
 async function focusPerson(id, resetProps = true) {
   if (id !== S.current) { $('#paneFiche').scrollTop = 0; $('#paneProps').scrollTop = 0; }
   S.current = id;
+  if (window.navNoter) navNoter(id);
   if (resetProps) S.props = {};
   S.detail = id ? await call('get_person', id) : null;
   renderFamily(); renderFiche();
@@ -1521,11 +1542,14 @@ async function init() {
   $('#btnArbre').onclick = () => openArbreComplet(S.current);
   $('#btnEventail').onclick = need((id) => openEventail(id));
   $('#btnActes').onclick = () => openActes();
+  $('#navPrec').onclick = () => navPrecedent(); $('#navSuiv').onclick = () => navSuivant(); $('#navAcc').onclick = () => afficherAccueil();
+  document.querySelector('header h1').style.cursor = 'pointer'; document.querySelector('header h1').title = "Page d'accueil";
+  document.querySelector('header h1').onclick = () => afficherAccueil();
   const menu = $('#btnOutils').parentElement;
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
   document.addEventListener('click', () => menu.classList.remove('open'));
   const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), taches: () => openListeAFaire(), anniv: () => openAnniversaires(), recherche: () => openRecherche(), branches: need((id) => openBranches(id)), fusion: need((id) => choisirPourFusion(id)),
-    sosa: () => openSosa(),
+    sosa: () => openSosa(), affiche: () => openAffiche(S.current || null), raccourcis: () => openRaccourcis(),
     saisie: () => openSaisieActe(S.current || null), site: () => openSiteWeb(),
     backups: () => openSauvegardes(), maj: () => verifierMiseAJour(true), folder: () => guard(() => call('open_data_folder')) };
   menu.querySelectorAll('[data-act]').forEach(a => a.onclick = () => { menu.classList.remove('open'); acts[a.dataset.act](); });
@@ -1535,7 +1559,7 @@ async function init() {
   $('#lnkRA').onclick = () => openRecherche();
   await guard(refreshAll);
   const list = await call('list_persons', '').catch(() => []);
-  if (list.length) focusPerson(list[0].id);
+  if (list.length) afficherAccueil();
   initHistorique();
   if (S.status && S.status.version) $('#verApp').textContent = 'version ' + S.status.version;
   setTimeout(() => verifierMiseAJour(false), 4000);
@@ -1561,5 +1585,6 @@ if (new URLSearchParams(location.search).has('dev')) window.addEventListener('lo
 <script src="saisie.js"></script>
 <script src="actes.js"></script>
 <script src="sosa.js"></script>
+<script src="accueil.js"></script>
 </body>
 </html>

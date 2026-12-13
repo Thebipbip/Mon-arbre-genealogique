@@ -1,5 +1,6 @@
 """Fonctions appelées par l'interface (pont JavaScript ↔ Python)."""
 import functools
+import json
 from pathlib import Path
 import os
 import subprocess
@@ -439,9 +440,12 @@ class Api:
             rows = [r for r in self._arbre.list("") if r["id"] in ids]
         else:
             rows = self._arbre.list(q or "")
+        fav = self._favoris()
         for r in rows:
             if r["id"] in nums:
                 r["sosa"] = nums[r["id"]][0]
+            if r["id"] in fav:
+                r["favori"] = True
         if filtre:
             ids = filtre_sources(self._arbre, filtre)
             rows = [r for r in rows if r["id"] in ids]
@@ -674,6 +678,85 @@ class Api:
             self._saisie_tmp = None
         return r
 
+    # -- favoris -----------------------------------------------------------------
+    def _favoris(self):
+        try:
+            return [int(x) for x in json.loads(self._arbre.settings().get("favoris") or "[]")]
+        except (ValueError, TypeError):
+            return []
+
+    @safe
+    def favori_basculer(self, pid):
+        pid, fav = int(pid), self._favoris()
+        fav = [x for x in fav if x != pid] if pid in fav else fav + [pid]
+        self._arbre.set_setting("favoris", json.dumps(fav))
+        return {"favori": pid in fav}
+
+    # -- page d'accueil ----------------------------------------------------------
+    @safe
+    def accueil(self):
+        from .actes import actes_a_chercher
+        from .anniversaires import anniversaires
+        from .sosa import liste
+        a = self._arbre
+        n = a._q("SELECT COUNT(*) n FROM persons WHERE placeholder = 0")[0]["n"]
+        src = a._q("SELECT COUNT(DISTINCT person_id) n FROM citations")[0]["n"]
+        recents = a._q("SELECT id, nom, prenoms, sexe, created FROM persons WHERE placeholder = 0 ORDER BY created DESC, id DESC LIMIT 6")
+        fav_ids = self._favoris()
+        favs = [p for p in (a.raw(i) for i in fav_ids) if p]
+        so = liste(a, self._sosa_racine())
+        act = actes_a_chercher(a, None, {})
+        lieux = a._q("SELECT COUNT(DISTINCT naiss_lieu) n FROM persons WHERE naiss_lieu <> ''")[0]["n"]
+        ans = [int(r["y"]) for r in a._q("SELECT substr(COALESCE(NULLIF(naiss_date,''), NULLIF(bapt_date,'')),1,4) y FROM persons") if r["y"] and r["y"].isdigit()]
+        court = lambda p: {"id": p["id"], "nom": f"{p['prenoms'] or ''} {p['nom'] or ''}".strip(), "sexe": p.get("sexe") or ""}
+        return {"personnes": n, "sourcees": src, "pct_sources": round(100 * src / n) if n else 0,
+                "actes": act["total"], "actes_mairie": act["par_ou"].get("mairie", 0), "communes": lieux,
+                "periode": [min(ans), max(ans)] if ans else None,
+                "recents": [court(p) for p in recents], "favoris": [court(p) for p in favs],
+                "anniv": anniversaires(a, 7)[:6],
+                "sosa": {"racine": so["racine"], "gens": [{k: g[k] for k in ("gen", "nom", "trouves", "possibles", "pct")} for g in so["generations"][1:8]]}
+                if so["racine"] else None,
+                "sauvegarde": self._derniere_sauvegarde()}
+
+    def _derniere_sauvegarde(self):
+        try:
+            b = self._hist.list_backups()
+            return b[0]["date"] if b else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    # -- affiche grand format ------------------------------------------------------
+    @safe
+    def affiche_pdf(self, pid, options=None):
+        from datetime import datetime
+        from .affiche import page_html
+        from .impression import html_to_pdf
+        o = options or {}
+        doc, _ = page_html(self._arbre, int(pid), o.get("gens", 5), o.get("format", "A2"), o.get("modele", "arbre"),
+                           o.get("titre"), o.get("sous_titre"))
+        out = self._dir / "impressions"
+        out.mkdir(exist_ok=True)
+        h = out / f"Affiche {datetime.now().strftime('%Y-%m-%d %H%M%S')}.html"
+        h.write_text(doc, encoding="utf-8")
+        if o.get("apercu"):
+            import webbrowser
+            webbrowser.open(h.as_uri())
+            return {"path": str(h)}
+        dest = self._save_path(f"Affiche {o.get('format', 'A2')}.pdf", "PDF", "pdf")
+        if dest is None:
+            return {"cancelled": True}
+        html_to_pdf(h, dest)
+        self._reveal(dest)
+        return {"path": str(dest)}
+
+    @safe
+    def affiche_apercu(self, pid, options=None):
+        from .affiche import page_html
+        o = options or {}
+        doc, n = page_html(self._arbre, int(pid), o.get("gens", 5), o.get("format", "A2"), o.get("modele", "arbre"),
+                           o.get("titre"), o.get("sous_titre"))
+        return {"html": doc, "ancetres": n}
+
     # -- numéros Sosa ------------------------------------------------------------
     def _sosa_racine(self):
         v = self._arbre.settings().get("sosa_racine")
@@ -842,6 +925,9 @@ class Api:
             raise ValueError("Personne introuvable")
         d["fiche"]["photo_url"] = self._photos.data_url(d["fiche"].get("photo"))
         d["evenements_sources"] = evenements(self._arbre, int(pid))
+        from .ages import reperes
+        d["reperes"] = reperes(self._arbre, d)
+        d["favori"] = int(pid) in self._favoris()
         from .sosa import chemin, generation, numeros
         rac = self._sosa_racine()
         ns = numeros(self._arbre, rac).get(int(pid))

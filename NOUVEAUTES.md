@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 4.14.0
+- Page d'accueil au démarrage (et via le logo ou le bouton « Accueil ») : nombre de personnes, part de fiches sourcées, actes à chercher, personnes épinglées, dernières fiches ajoutées, anniversaires de la semaine, avancement de l'ascendance Sosa par génération, date de la dernière sauvegarde.
+- Navigation : boutons « Précédente » et « Suivante » entre les fiches consultées, Alt + ← / → (et boutons latéraux de la souris). Raccourcis : Ctrl + F pour rechercher, Ctrl + N pour une nouvelle personne, Alt + Début pour l'accueil (liste dans Outils › Raccourcis clavier).
+- Âges calculés sur la fiche : au décès, au mariage (et celui du conjoint), à la naissance de chaque enfant, avec une alerte en cas d'âge improbable ou d'événement après le décès.
+- Personnes épinglées : ☆ sur la fiche, elles restent en haut de la liste et sur l'accueil.
+- Affiche grand format (Outils, ou Imprimer / Exporter) : arbre d'ascendance ou éventail en A3, A2, A1 ou A0, sur une seule page PDF à confier à un imprimeur, avec titre et sous-titre, aperçu en direct ; les cases vides montrent les ancêtres à trouver.
+
 ## 4.13.0
 - Numéros Sosa : sur une fiche, « Définir comme Sosa 1 » ; chaque ancêtre reçoit alors son numéro (père = 2 × n, mère = 2 × n + 1), affiché sur sa fiche avec le lien (« mère du père de… ») et la génération, et dans la liste des personnes. Les ancêtres présents plusieurs fois (implexe) ont tous leurs numéros.
 - Recherche par numéro : tape « 13 » ou « sosa 13 » dans la recherche.
