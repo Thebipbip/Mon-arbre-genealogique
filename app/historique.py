@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .arbre import FIELDS, SCHEMA, UNION_FIELDS
 
-TABLES = ("persons", "unions", "events", "citations", "media", "decisions", "settings")
+TABLES = ("persons", "unions", "events", "citations", "temoins", "media", "decisions", "settings")
 MAX_AUTO = 10       # sauvegardes automatiques conservées
 MAX_UNDO = 20       # états gardés pour « Annuler »
 PREFIX_AUTO = "auto "
@@ -474,6 +474,8 @@ def _lbl_decide(a, pid, kind=None, rkey=None, action=None, *_):
 
 #: nom de la méthode d'Api → fonction(arbre, *args) → libellé de l'action (calculé AVANT l'action)
 MUTATIONS = {
+    "save_temoin": lambda a, pid, form, *_: f"Témoin ou parrain sur la fiche de {nom_de(a, pid)}",
+    "delete_temoin": lambda a, tid, *_: "Suppression d'un témoin ou parrain",
     "save_person": _lbl_save_person,
     "delete_person": lambda a, pid, *_: f"Suppression de {nom_de(a, pid)}",
     "add_relative": _lbl_add_relative,

@@ -648,11 +648,19 @@ def links_for(p):
         L.append({"source": source, "url": url, "pourquoi": why, "pertinent": pertinent,
                   "contenu": quoi, "copier": full})
 
+    # recensements où la personne a pu être comptée (tous les 5 ans ; 1872 au lieu de 1871, pas de 1916)
+    annees = [a for a in list(range(1836, 1867, 5)) + [1872] + list(range(1876, 1912, 5)) + [1921, 1926, 1931, 1936]
+              if by and a >= by and (not dy or a <= dy)]
+    lieu_r = (p.get("naiss_lieu") or p.get("deces_lieu") or "").split(" (")[0]
+    if annees:
+        detail = (f"À chercher : {', '.join(str(a) for a in annees[:8])}{'…' if len(annees) > 8 else ''}"
+                  + (f" — commune de départ : {lieu_r}" if lieu_r else ""))
+    else:
+        detail = "Vivait en France entre 1836 et 1936" if (by and by <= 1936) else "Utile pour ses ascendants"
     add("Recensements 1836-1936 (Socface, FranceArchives)",
-        "https://francearchives.gouv.fr/basedenoms_recensement",
-        "Vivait en France entre 1836 et 1936" if (by and by <= 1936) else "Utile pour ses ascendants",
-        bool(by and by <= 1936),
-        "Ménages complets : chef de famille, épouse, enfants avec leur âge")
+        "https://francearchives.gouv.fr/basedenoms_recensement", detail, bool(annees),
+        "Ménages complets transcrits par IA : chef de famille, épouse, enfants avec âge et profession. "
+        "Nom et prénom suffisent ; ajoute la commune pour affiner")
     add("Registres matricules (Grand Mémorial)",
         "https://www.culture.gouv.fr/rechercher-une-publication-du-ministere-de-la-culture/bases-de-donnees/grand-memorial",
         "Homme né entre 1847 et 1902" if homme and by and 1847 <= by <= 1902 else
@@ -689,6 +697,24 @@ def links_for(p):
     add("Relevés collaboratifs Geneanet (mariages)", "https://www.geneanet.org/releves-collaboratifs/",
         "Marié entre 1792 et 1946" if by and 1772 <= by <= 1930 else "Mariages 1792-1946",
         bool(by and 1772 <= by <= 1930), "Tables de mariage relevées par des bénévoles, avec les parents")
+    # cimetières
+    inhum = (p.get("inhum_lieu") or p.get("deces_lieu") or "").split(" (")[0]
+    fg = {"firstname": prenom, "lastname": nom}
+    if by:
+        fg["birthyear"] = by
+    if dy:
+        fg["deathyear"] = dy
+    add("Cimetières : tombes relevées (Geneanet, Sauvons nos tombes)", "https://www.geneanet.org/cimetieres/",
+        (f"Inhumé(e) à {inhum} ?" if inhum else "Tombes photographiées et indexées") ,
+        bool(dy or p.get("inhum_lieu")),
+        "Photo de la tombe, noms et dates gravés, souvent toute la famille dans le même caveau")
+    add("Find a Grave (tombes, recherche pré-remplie)",
+        "https://www.findagrave.com/memorial/search?" + urllib.parse.urlencode(fg),
+        "Base mondiale de tombes", bool(dy), "Photos de tombes, liens familiaux entre sépultures")
+    add("Sépultures de guerre (Mémoire des hommes)",
+        "https://www.memoiredeshommes.sga.defense.gouv.fr/",
+        "Militaire mort pour la France et inhumé en nécropole nationale",
+        bool(homme and by and 1855 <= by <= 1927), "Nécropole, carré, rang et tombe")
     add("Archives de l'État en Belgique", "https://search.arch.be/fr/rechercher-des-personnes",
         "Si la famille vient de Belgique (fréquent dans le Nord et le Pas-de-Calais)", False,
         "Plus de 20 millions de noms indexés")

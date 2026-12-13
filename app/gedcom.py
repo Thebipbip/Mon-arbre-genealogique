@@ -137,6 +137,35 @@ def export(arbre, submitter="Utilisateur", version="5.5.1", media_prefix="", pho
     cits = {}
     for c in arbre._q("SELECT * FROM citations ORDER BY id"):
         cits.setdefault((c["person_id"], c["champ"]), []).append(c)
+    temoins = {}
+    try:
+        for t in arbre._q("SELECT * FROM temoins ORDER BY id"):
+            temoins.setdefault((t["person_id"], t["champ"]), []).append(t)
+    except Exception:
+        pass
+    ROLE7 = {"parrain": "GODP", "marraine": "GODP", "temoin": "WITN", "officiant": "OFFICIATOR",
+             "declarant": "OTHER"}
+    ROLE_FR = {"parrain": "Parrain", "marraine": "Marraine", "temoin": "Témoin", "officiant": "Officiant",
+               "declarant": "Déclarant"}
+    asso_indiv = {}  # 5.5.1 : ASSO au niveau de l'individu
+
+    def tem_lines(level, pid_, champ_, lst=None):
+        out = []
+        for t in (lst if lst is not None else temoins.get((pid_, champ_), [])):
+            role = ROLE_FR.get(t["role"], "Témoin")
+            if t["autre_id"] and t["autre_id"] in by_id:
+                if v7:
+                    out += [f"{level} ASSO @I{t['autre_id']}@", f"{level + 1} ROLE {ROLE7.get(t['role'], 'OTHER')}",
+                            f"{level + 2} PHRASE {role}"]
+                else:
+                    asso_indiv.setdefault(pid_, []).append((t["autre_id"], f"{role} ({champ_})"))
+            qui = " ".join(x for x in (t["prenoms"], t["nom"]) if x)
+            det = ", ".join(x for x in (t["lien"], f"{t['age']} ans" if t["age"] else "", t["profession"],
+                                        t["domicile"], t["notes"]) if x)
+            if not (t["autre_id"] and v7):
+                out += _text(level, "NOTE", f"{role} : {qui}" + (f" ({det})" if det else ""), v7)
+        return out
+
     events = {}
     for e in arbre._q("SELECT * FROM events ORDER BY person_id, type, date_debut, id"):
         events.setdefault(e["person_id"], []).append(e)
@@ -197,7 +226,8 @@ def export(arbre, submitter="Utilisateur", version="5.5.1", media_prefix="", pho
             cl = cits.get((pid, champ), [])
             insee = (pre in ("naiss", "deces") and p["insee_key"]
                      and (src.get(f"{pre}_date") == "INSEE" or src.get(f"{pre}_lieu") == "INSEE"))
-            if not (d or pl or cl):
+            tl = tem_lines(2, pid, champ)
+            if not (d or pl or cl or tl):
                 continue
             L.append(f"1 {tag}")
             if d:
@@ -210,6 +240,7 @@ def export(arbre, submitter="Utilisateur", version="5.5.1", media_prefix="", pho
                 L.append(f"3 PAGE Acte {k[2] or '?'}, décès du {gdate(p['deces_date'])} (code {k[1]})")
             for c in cl:
                 L += cite(2, c)
+            L += tl
         for e in events.get(pid, []):
             rng = _range(e["date_debut"], e["date_fin"])
             if e["type"] == "profession":
@@ -248,6 +279,8 @@ def export(arbre, submitter="Utilisateur", version="5.5.1", media_prefix="", pho
                       f"4 TYPE {'photo' if m['type'] == 'photo' else 'document'}"]
                 if m["titre"]:
                     L.append(f"3 TITL {m['titre']}")
+        for autre, rela in asso_indiv.get(pid, []):
+            L += [f"1 ASSO @I{autre}@", f"2 RELA {rela}"]
         if pid in famc:
             L.append(f"1 FAMC {famc[pid]}")
         for f in sorted(set(fams_of.get(pid, []))):
@@ -264,7 +297,14 @@ def export(arbre, submitter="Utilisateur", version="5.5.1", media_prefix="", pho
                 d = gdate(u.get(f"{pre}_date") or "")
                 pl = gplace(u.get(f"{pre}_lieu") or "", u.get(f"{pre}_code") or "")
                 cl = cits.get((k[0], champ), []) + cits.get((k[1], champ), [])
-                if d or pl or cl:
+                tl = []
+                if champ == "mariage":
+                    lst = [t for who in k for t in temoins.get((who, "mariage"), [])
+                           if not t["conjoint_id"] or t["conjoint_id"] in k]
+                    if not v7:  # en 5.5.1 l'ASSO n'existe pas dans une famille : note seulement
+                        lst = [dict(t, autre_id=None) for t in lst]
+                    tl = tem_lines(2, k[0], "mariage", lst)
+                if d or pl or cl or tl:
                     L.append(f"1 {tag}")
                     if d:
                         L.append(f"2 DATE {d}")
@@ -272,6 +312,7 @@ def export(arbre, submitter="Utilisateur", version="5.5.1", media_prefix="", pho
                         L.append(f"2 PLAC {pl}")
                     for c in cl:
                         L += cite(2, c)
+                    L += tl
             if u.get("notes"):
                 L += _text(1, "NOTE", u["notes"], v7)
         for c in sorted(fams[k], key=lambda c: (by_id[c]["naiss_date"] or "9999", c)):
@@ -526,6 +567,7 @@ def import_gedcom(arbre, raw: bytes, communes=None, photos=None, base_dir=None):
     stats = {"dates": 0, "lieux": 0, "photos": 0, "documents": 0, "manquantes": 0, "sources": 0}
     ids = {}
     pending_cits = []  # (pid, champ, node SOUR)
+    pending_tem = []   # (pid, champ, node ASSO|NOTE, conjoint xref)
 
     def note_text(n):
         v = n["value"].strip()
@@ -623,6 +665,12 @@ def import_gedcom(arbre, raw: bytes, communes=None, photos=None, base_dir=None):
         champs = {"naiss": "naissance", "bapt": "bapteme", "deces": "deces", "inhum": "inhumation"}
         for pre, ev in ev_nodes.items():
             cits_of(ev, champs[pre], pid)
+            for x in ev["kids"]:
+                if x["tag"] in ("ASSO", "NOTE"):
+                    pending_tem.append((pid, champs[pre], x, None))
+        for x in r["kids"]:
+            if x["tag"] == "ASSO":
+                pending_tem.append((pid, None, x, None))
         if main:
             cits_of(main, "identite", pid)
         cits_of(r, "general", pid)
@@ -673,6 +721,10 @@ def import_gedcom(arbre, raw: bytes, communes=None, photos=None, base_dir=None):
                     lieu, code = parse_place(_val(ev, "PLAC"), communes)
                     form.update({f"{pre}_date": iso, f"{pre}_lieu": lieu, f"{pre}_code": code})
                     cits_of(ev, pre, h)
+                    if pre == "mariage":
+                        for x in ev["kids"]:
+                            if x["tag"] in ("ASSO", "NOTE"):
+                                pending_tem.append((h, "mariage", x, w))
             form["notes"] = "\n".join(note_text(x) for x in f["kids"] if x["tag"] in ("NOTE", "SNOTE"))
             arbre.save_union(h, w, form)  # les dates ISO sont acceptées telles quelles
         for c in f["kids"]:
@@ -683,6 +735,48 @@ def import_gedcom(arbre, raw: bytes, communes=None, photos=None, base_dir=None):
                 if w:
                     arbre.set_parent(cid, w, "mere")
         n_fam += 1
+
+    roles_fr = {"parrain": "parrain", "marraine": "marraine", "temoin": "temoin", "témoin": "temoin",
+                "officiant": "officiant", "declarant": "declarant", "déclarant": "declarant"}
+    champs_fr = {"naissance", "bapteme", "mariage", "deces", "inhumation"}
+    n_tem = 0
+    for pid, champ, x, conj in pending_tem:
+        form = {"champ": champ or "bapteme", "conjoint_id": conj}
+        if x["tag"] == "NOTE":
+            m = _re.match(r"^\s*(\w+)\s*:\s*(.+?)(?:\s*\((.*)\))?\s*$", note_text(x), _re.S)
+            if not m or m.group(1).lower() not in roles_fr:
+                continue
+            form["role"] = roles_fr[m.group(1).lower()]
+            mots = m.group(2).split()
+            nom = next((w for w in reversed(mots) if w.isupper() and len(w) > 1), mots[-1] if mots else "")
+            form["nom"], form["prenoms"] = nom, " ".join(w for w in mots if w != nom)
+            form["lien"] = m.group(3) or ""
+        else:
+            autre = ids.get(x["value"].strip())
+            if not autre:
+                continue
+            phrase = (_val(_kid(x, "ROLE") or {"kids": []}, "PHRASE") or _val(x, "RELA") or "").strip()
+            role7 = _val(x, "ROLE").upper()
+            mot = phrase.split()[0].lower() if phrase else ""
+            form["role"] = roles_fr.get(mot) or {"GODP": "parrain", "WITN": "temoin",
+                                                   "OFFICIATOR": "officiant"}.get(role7, "temoin")
+            mc = _re.search(r"\((\w+)\)", phrase)
+            if champ is None and mc and mc.group(1) in champs_fr:
+                form["champ"] = mc.group(1)
+            form["autre_id"] = autre
+            # en 5.5.1, la note du même témoin a déjà été lue : on relie au lieu de doublonner
+            o = arbre.raw(autre)
+            deja = arbre._q("SELECT id FROM temoins WHERE person_id = ? AND champ = ? AND autre_id IS NULL "
+                            "AND nom = ? LIMIT 1", (pid, form["champ"], o["nom"]))
+            if deja:
+                arbre._x("UPDATE temoins SET autre_id = ?, role = ? WHERE id = ?",
+                         (autre, form["role"], deja[0]["id"]))
+                continue
+        try:
+            arbre.save_temoin(pid, form)
+            n_tem += 1
+        except Exception:  # noqa: BLE001
+            pass
 
     for pid, champ, c in pending_cits:
         ref = c["value"].strip()
@@ -706,5 +800,5 @@ def import_gedcom(arbre, raw: bytes, communes=None, photos=None, base_dir=None):
     return {"personnes": len(ids), "familles": n_fam, "premier": ids[indis[0]["xref"]],
             "dates_approx": stats["dates"], "lieux_sans_code": stats["lieux"],
             "photos": stats["photos"], "documents": stats["documents"],
-            "photos_manquantes": stats["manquantes"], "sources": stats["sources"],
+            "photos_manquantes": stats["manquantes"], "sources": stats["sources"], "temoins": n_tem,
             "version": version or "?"}

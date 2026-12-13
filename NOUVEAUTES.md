@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 4.4.0
+- Sources : sur chaque fiche, l'état de chaque information (naissance, baptême, mariage, décès, inhumation) — sourcée ✓ ou non ✗ — avec un bouton « Chercher l'acte » : texte de recherche à copier, conseils (registres paroissiaux avant 1793, actes de moins de 75 ans en mairie, tables décennales), lien vers les archives du département, recherches FamilySearch et Geneanet pré-remplies (lieu et année).
+- Liste des personnes : filtre « fiches sans source », « naissance non sourcée », etc.
+- Source INSEE ajoutée automatiquement quand une proposition est acceptée (date, commune et numéro d'acte de décès) ; ajoutée aussi aux personnes déjà liées.
+- Témoins, parrains, marraines, déclarants : par acte, reliés ou non à une fiche de l'arbre ; la fiche de la personne reliée indique « Parrain de… ». Repris dans les exports et imports GEDCOM.
+- Recensements (Socface) : années de recensement où chercher la personne.
+- Cimetières : tombes relevées (Geneanet), Find a Grave pré-rempli, sépultures de guerre.
+
 ## 4.3.2
 - Le numéro de version est affiché en bas de la fenêtre.
 - Version de test de la mise à jour automatique.

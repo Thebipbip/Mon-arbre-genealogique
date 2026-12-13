@@ -41,6 +41,16 @@ CREATE TABLE IF NOT EXISTS citations (
   champ TEXT DEFAULT 'general', titre TEXT DEFAULT '', cote TEXT DEFAULT '', url TEXT DEFAULT '',
   notes TEXT DEFAULT '', media_id INTEGER
 );
+CREATE TABLE IF NOT EXISTS temoins (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE,
+  champ TEXT DEFAULT 'bapteme', role TEXT DEFAULT 'temoin', conjoint_id INTEGER,
+  autre_id INTEGER REFERENCES persons(id) ON DELETE SET NULL,
+  nom TEXT DEFAULT '', prenoms TEXT DEFAULT '', age TEXT DEFAULT '', profession TEXT DEFAULT '',
+  domicile TEXT DEFAULT '', lien TEXT DEFAULT '', notes TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_tem ON temoins(person_id);
+CREATE INDEX IF NOT EXISTS idx_tem_autre ON temoins(autre_id);
 CREATE TABLE IF NOT EXISTS media (
   id INTEGER PRIMARY KEY,
   person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE,
@@ -62,6 +72,8 @@ FIELDS = ["nom", "prenoms", "sexe", "naiss_date", "naiss_lieu", "naiss_code",
 DATE_FIELDS = ("naiss_date", "deces_date", "bapt_date", "inhum_date")
 UNION_FIELDS = ["mariage_date", "mariage_lieu", "mariage_code", "divorce_date", "divorce_lieu",
                 "divorce_code", "notes"]
+ROLES_TEMOIN = {"parrain": "Parrain", "marraine": "Marraine", "temoin": "Témoin",
+                "declarant": "Déclarant", "officiant": "Officiant (prêtre, officier d'état civil)"}
 EVENT_TYPES = {"profession": "Profession", "domicile": "Domicile"}
 CHAMPS_SOURCE = {"general": "Général", "naissance": "Naissance", "bapteme": "Baptême",
                  "mariage": "Mariage", "divorce": "Divorce", "deces": "Décès",
@@ -266,6 +278,50 @@ class Arbre:
     def delete_citation(self, cid):
         self._x("DELETE FROM citations WHERE id = ?", (cid,))
 
+    # -- témoins, parrains et marraines ------------------------------------
+    def temoins(self, pid):
+        rows = self._q("SELECT * FROM temoins WHERE person_id = ? ORDER BY champ, role, id", (pid,))
+        for r in rows:
+            r["autre"] = self.summary(self.raw(r["autre_id"])) if r["autre_id"] else None
+        return rows
+
+    def apparitions(self, pid):
+        """Actes où la personne figure comme témoin, parrain, marraine ou déclarant."""
+        rows = self._q("SELECT * FROM temoins WHERE autre_id = ? ORDER BY id", (pid,))
+        for r in rows:
+            r["sujet"] = self.summary(self.raw(r["person_id"]))
+        return rows
+
+    def save_temoin(self, pid, form):
+        champs = ("champ", "role", "nom", "prenoms", "age", "profession", "domicile", "lien", "notes")
+        data = {k: (str(form.get(k) or "")).strip() for k in champs}
+        if data["champ"] not in CHAMPS_SOURCE:
+            data["champ"] = "bapteme"
+        if data["role"] not in ROLES_TEMOIN:
+            data["role"] = "temoin"
+        autre = int(form["autre_id"]) if form.get("autre_id") else None
+        if autre:
+            o = self.raw(autre)
+            if not o:
+                raise ValueError("Personne liée introuvable")
+            if autre == pid:
+                raise ValueError("Une personne ne peut pas être son propre témoin")
+            data["nom"] = data["nom"] or o["nom"]
+            data["prenoms"] = data["prenoms"] or o["prenoms"]
+        if not (data["nom"] or data["prenoms"] or autre):
+            raise ValueError("Indique au moins un nom ou relie une personne de l'arbre")
+        conj = int(form["conjoint_id"]) if form.get("conjoint_id") else None
+        if form.get("id"):
+            self._x(f"UPDATE temoins SET {', '.join(f'{k} = ?' for k in data)}, autre_id = ?, conjoint_id = ? "
+                    "WHERE id = ? AND person_id = ?", list(data.values()) + [autre, conj, int(form["id"]), pid])
+            return int(form["id"])
+        return self._x(f"INSERT INTO temoins (person_id, {', '.join(data)}, autre_id, conjoint_id) "
+                       f"VALUES (?, {', '.join('?' * len(data))}, ?, ?)",
+                       [pid] + list(data.values()) + [autre, conj]).lastrowid
+
+    def delete_temoin(self, tid):
+        self._x("DELETE FROM temoins WHERE id = ?", (int(tid),))
+
     # -- photos et documents -----------------------------------------------
     def media(self, pid):
         return self._q("SELECT * FROM media WHERE person_id = ? ORDER BY type DESC, id", (pid,))
@@ -397,6 +453,8 @@ class Arbre:
             "unions": unions,
             "evenements": events,
             "citations": self.citations(pid),
+            "temoins": self.temoins(pid),
+            "apparitions": self.apparitions(pid),
             "medias": self.media(pid),
             "enfants": [self.summary(c) for c in self.children(pid)],
         }

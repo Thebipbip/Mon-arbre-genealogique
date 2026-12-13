@@ -195,6 +195,8 @@
   .chip { padding: 4px 11px; border-radius: 999px; font-size: 13px; }
   .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
   .pbar input { width: 100%; }
+  .srcst .ok { color: var(--accent); font-weight: 700; } .srcst .ko { color: var(--bad); font-weight: 700; }
+  #filtreSrc { width: 100%; margin: 6px 0 0; }
 </style>
 </head>
 <body>
@@ -219,6 +221,16 @@
 <main>
   <aside id="left">
     <input id="search" placeholder="Rechercher dans l'arbre…">
+    <select id="filtreSrc" title="Filtrer selon les sources">
+      <option value="">Toutes les fiches</option>
+      <option value="aucune">Fiches sans aucune source</option>
+      <option value="incomplet">Une information au moins non sourcée</option>
+      <option value="naissance">Naissance non sourcée</option>
+      <option value="bapteme">Baptême non sourcé</option>
+      <option value="mariage">Mariage non sourcé</option>
+      <option value="deces">Décès non sourcé</option>
+      <option value="inhumation">Inhumation non sourcée</option>
+    </select>
     <button class="primary" id="btnNew">+ Nouvelle personne</button>
     <button id="btnImport">Importer un GEDCOM</button>
     <div class="count" id="count"></div>
@@ -330,9 +342,10 @@ function renderBanner(st) {
 
 // ---------------------------------------------------------------- liste
 async function refreshList() {
-  const q = $('#search').value;
-  const list = await call('list_persons', q);
-  $('#count').textContent = `${S.status ? S.status.personnes : list.length} personne(s) dans l'arbre`;
+  const q = $('#search').value, f = $('#filtreSrc').value;
+  const list = await call('list_persons', q, f);
+  $('#count').textContent = f ? `${list.length} fiche(s) à sourcer sur ${S.status ? S.status.personnes : '?'}`
+    : `${S.status ? S.status.personnes : list.length} personne(s) dans l'arbre`;
   $('#plist').innerHTML = list.map(p => `
     <div class="item ${p.sexe} ${p.id === S.current ? 'sel' : ''}" data-id="${p.id}">
       <div class="n">${esc(p.nom)} ${esc(p.prenoms) || (p.placeholder ? '<i>(à identifier)</i>' : '')}</div>
@@ -622,8 +635,19 @@ function renderFiche() {
     ${evs('domicile').map(evRow).join('') || '<div class="count">Aucun.</div>'}
     <div class="actions" style="margin-top:6px"><button class="small" data-evadd="domicile">+ domicile</button></div>
     <h4>Sources</h4>
+    ${(d.evenements_sources || []).map(e => `<div class="rel srcst"><span class="lab">${e.sourcee ? '<span class="ok">✓</span>' : '<span class="ko">✗</span>'} ${esc(e.libelle)}</span>
+      <span class="who" style="cursor:default"><span class="count">${esc([e.date_aff, e.lieu].filter(Boolean).join(' · '))}</span></span>
+      <button class="small" data-acte="${e.champ}" data-conj="${e.conjoint || ''}">Chercher l'acte</button>
+      ${e.sourcee ? '' : `<button class="small" data-citfor="${e.champ}">+ source</button>`}</div>`).join('')}
     ${d.citations.map(citRow).join('') || '<div class="count">Aucune source détaillée.</div>'}
     <div class="actions" style="margin-top:6px"><button class="small" data-citadd="1">+ source</button></div>
+    <h4>Témoins, parrains et marraines</h4>
+    ${d.temoins.map(t => `<div class="rel"><span class="lab">${esc(ROLES[t.role] || t.role)}</span>
+      <span class="who" ${t.autre ? `data-id="${t.autre.id}"` : 'style="cursor:default"'}>${esc((t.prenoms || '') + ' ' + (t.nom || ''))}
+      <span class="count">${esc([CHAMPS[t.champ], t.lien, t.age ? t.age + ' ans' : '', t.profession, t.domicile].filter(Boolean).join(' · '))}${t.autre ? ' · dans l\'arbre' : ''}</span></span>
+      <button class="small" data-tem="${t.id}">Modifier</button></div>`).join('') || '<div class="count">Aucun.</div>'}
+    ${d.apparitions.length ? `<div class="note" style="margin-top:6px">${d.apparitions.map(t => `${esc(ROLES[t.role] || t.role)} (${esc((CHAMPS[t.champ] || '').toLowerCase())}) de <a class="lnk" data-goto="${t.sujet.id}">${esc((t.sujet.prenoms || '') + ' ' + t.sujet.nom)}</a>`).join(' · ')}</div>` : ''}
+    <div class="actions" style="margin-top:6px"><button class="small" data-temadd="parrain">+ parrain</button><button class="small" data-temadd="marraine">+ marraine</button><button class="small" data-temadd="temoin">+ témoin</button></div>
     <h4>Photos et documents</h4>
     <div class="mgrid">${d.medias.map(mediaCard).join('') || '<div class="count">Aucun.</div>'}</div>
     <div class="actions" style="margin-top:6px"><button class="small" data-madd="photo">+ photo</button><button class="small" data-madd="document">+ document (acte scanné, PDF…)</button></div>
@@ -673,6 +697,11 @@ function renderFiche() {
   pane.querySelectorAll('[data-evadd]').forEach(el => el.onclick = () => openEventModal(p, { type: el.dataset.evadd }));
   pane.querySelectorAll('[data-cit]').forEach(el => el.onclick = () => openCitationModal(p, d, d.citations.find(x => x.id === +el.dataset.cit)));
   pane.querySelectorAll('[data-citadd]').forEach(el => el.onclick = () => openCitationModal(p, d, {}));
+  pane.querySelectorAll('[data-citfor]').forEach(el => el.onclick = () => openCitationModal(p, d, { champ: el.dataset.citfor }));
+  pane.querySelectorAll('[data-acte]').forEach(el => el.onclick = () => openChercherActe(p, el.dataset.acte, el.dataset.conj, d));
+  pane.querySelectorAll('[data-tem]').forEach(el => el.onclick = () => openTemoinModal(p, d, d.temoins.find(x => x.id === +el.dataset.tem)));
+  pane.querySelectorAll('[data-temadd]').forEach(el => el.onclick = () => openTemoinModal(p, d, { role: el.dataset.temadd, champ: el.dataset.temadd === 'temoin' ? 'mariage' : 'bapteme' }));
+  pane.querySelectorAll('[data-goto]').forEach(el => el.onclick = () => focusPerson(+el.dataset.goto));
   pane.querySelectorAll('[data-url]').forEach(el => el.onclick = () => openUrl(el.dataset.url));
   pane.querySelectorAll('[data-media]').forEach(el => el.onclick = () => openMedia(+el.dataset.media));
   pane.querySelectorAll('[data-main]').forEach(el => el.onclick = () => guard(async () => { await call('set_main_photo', +el.dataset.main); reload(); }));
@@ -730,6 +759,72 @@ function openEventModal(p, e) {
   $('#ok', m).onclick = () => guard(async () => {
     await call('save_event', p.id, { id: e.id || null, type: e.type, valeur: $('#e_v', m).value, date_debut: $('#e_d1', m).value,
       date_fin: $('#e_d2', m).value, lieu: $('#e_l', m).value, lieu_code: $('#e_l', m).dataset.code || '', notes: $('#e_n', m).value });
+    closeModal(); focusPerson(p.id, false);
+  });
+}
+
+const ROLES = { parrain: 'Parrain', marraine: 'Marraine', temoin: 'Témoin', declarant: 'Déclarant', officiant: 'Officiant' };
+
+async function openChercherActe(p, champ, conj, d) {
+  await guard(async () => {
+    const r = await call('chercher_acte', p.id, champ, conj || null);
+    const m = modal(`<h3>Chercher l'${esc(r.acte.toLowerCase())}</h3>
+      <p><b>${esc(r.texte)}</b>${r.date ? ` <span class="count">(${esc(r.date)})</span>` : ''}</p>
+      <div class="actions" style="margin:0 0 10px"><button class="small" id="cpy">Copier ce texte</button></div>
+      ${r.conseils.map(c => `<div class="note">${esc(c)}</div>`).join('')}
+      ${r.archives.length ? `<h4>Archives ${r.dep ? 'du département ' + esc(r.dep) : ''}</h4>${r.archives.map(a => `<div class="rel"><span class="who" style="cursor:default">${esc(a.intitule)} <span class="count">${esc([a.type, a.periode].filter(Boolean).join(' · '))}</span></span><button class="small" data-url="${esc(a.url)}">Ouvrir</button></div>`).join('')}`
+        : `<div class="note">${r.dep ? 'Installe les données complémentaires (page Sources) pour avoir le lien vers les archives du département.' : 'Choisis le lieu dans la liste des communes pour connaître le département.'}</div>`}
+      <h4>Recherches pré-remplies</h4>
+      ${r.liens.map(l => `<div class="rel"><span class="who" style="cursor:default">${esc(l.titre)}</span><button class="small" data-url="${esc(l.url)}">Ouvrir</button></div>`).join('')}
+      <div class="actions"><button class="primary" id="addsrc">J'ai trouvé l'acte : ajouter la source</button><button onclick="closeModal()">Fermer</button></div>`);
+    m.querySelectorAll('[data-url]').forEach(el => el.onclick = () => openUrl(el.dataset.url));
+    $('#cpy', m).onclick = () => { navigator.clipboard && navigator.clipboard.writeText(r.texte).then(() => toast('Copié'), () => toast('Copie impossible', true)); };
+    $('#addsrc', m).onclick = () => { closeModal(); openCitationModal(p, d, { champ, titre: r.acte + (r.commune ? ' — ' + r.commune : '') + (r.annee ? ' ' + r.annee : '') }); };
+  });
+}
+
+function openTemoinModal(p, d, t) {
+  const evs = [['naissance', 'Naissance'], ['bapteme', 'Baptême'], ['mariage', 'Mariage'], ['deces', 'Décès'], ['inhumation', 'Inhumation']];
+  let autre = t.autre || null;
+  const conjs = d.unions.map(u => u.conjoint);
+  const m = modal(`<h3>${t.id ? 'Modifier' : 'Ajouter'} : ${esc(ROLES[t.role] || 'témoin').toLowerCase()}</h3>
+    <div class="form">
+      <div><label>Rôle</label><select id="t_r">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${t.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label>Acte</label><select id="t_c">${evs.map(([k, v]) => `<option value="${k}" ${t.champ === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="full" id="t_conjw" ${conjs.length > 1 ? '' : 'style="display:none"'}><label>Mariage avec</label><select id="t_conj">${conjs.map(c => `<option value="${c.id}" ${t.conjoint_id === c.id ? 'selected' : ''}>${esc(c.prenoms + ' ' + c.nom)}</option>`).join('')}</select></div>
+      <div class="full"><label>Personne de l'arbre (facultatif)</label>
+        <div id="t_aut" class="count"></div><input id="t_q" placeholder="Rechercher pour relier à une fiche existante…"><div class="plist" id="t_list"></div></div>
+      <div><label>Nom</label><input id="t_n" value="${esc(t.nom || '')}"></div>
+      <div><label>Prénoms</label><input id="t_p" value="${esc(t.prenoms || '')}"></div>
+      <div><label>Lien avec la personne</label><input id="t_l" value="${esc(t.lien || '')}" placeholder="ex. oncle, voisin, ami"></div>
+      <div><label>Âge</label><input id="t_a" value="${esc(t.age || '')}" placeholder="ex. 32"></div>
+      <div><label>Profession</label><input id="t_pr" value="${esc(t.profession || '')}"></div>
+      <div><label>Domicile</label><input id="t_d" value="${esc(t.domicile || '')}"></div>
+      <div class="full"><label>Notes</label><textarea id="t_no" rows="2">${esc(t.notes || '')}</textarea></div>
+    </div>
+    <div class="actions"><button class="primary" id="ok">Enregistrer</button>${t.id ? '<button class="danger" id="del">Supprimer</button>' : ''}<button id="cancel">Annuler</button></div>`);
+  const showAutre = () => { $('#t_aut', m).innerHTML = autre ? `Relié à <b>${esc((autre.prenoms || '') + ' ' + autre.nom)}</b> <a class="lnk" id="t_un">délier</a>` : '';
+    const u = $('#t_un', m); if (u) u.onclick = () => { autre = null; showAutre(); }; };
+  showAutre();
+  let tm = null;
+  $('#t_q', m).oninput = (e) => { clearTimeout(tm); tm = setTimeout(async () => {
+    const q = e.target.value.trim(); if (!q) { $('#t_list', m).innerHTML = ''; return; }
+    const list = (await call('list_persons', q)).filter(x => x.id !== p.id).slice(0, 8);
+    $('#t_list', m).innerHTML = list.map(x => `<div class="item ${x.sexe}" data-id="${x.id}"><div class="n">${esc(x.nom)} ${esc(x.prenoms)}</div><div class="d">${esc(x.dates)}</div></div>`).join('') || '<div class="count">Personne trouvée.</div>';
+    $('#t_list', m).querySelectorAll('.item').forEach(el => el.onclick = () => {
+      autre = list.find(x => x.id === +el.dataset.id); $('#t_list', m).innerHTML = ''; $('#t_q', m).value = '';
+      if (!$('#t_n', m).value) $('#t_n', m).value = autre.nom; if (!$('#t_p', m).value) $('#t_p', m).value = autre.prenoms; showAutre(); });
+  }, 200); };
+  $('#t_c', m).onchange = () => { $('#t_conjw', m).style.display = $('#t_c', m).value === 'mariage' && conjs.length > 1 ? '' : 'none'; };
+  $('#t_c', m).onchange();
+  $('#cancel', m).onclick = closeModal;
+  if (t.id) $('#del', m).onclick = () => guard(async () => { await call('delete_temoin', t.id); closeModal(); focusPerson(p.id, false); });
+  $('#ok', m).onclick = () => guard(async () => {
+    const champ = $('#t_c', m).value;
+    await call('save_temoin', p.id, { id: t.id || null, role: $('#t_r', m).value, champ, autre_id: autre ? autre.id : null,
+      conjoint_id: champ === 'mariage' && conjs.length ? +($('#t_conj', m).value || conjs[0].id) : null,
+      nom: $('#t_n', m).value, prenoms: $('#t_p', m).value, lien: $('#t_l', m).value, age: $('#t_a', m).value,
+      profession: $('#t_pr', m).value, domicile: $('#t_d', m).value, notes: $('#t_no', m).value });
     closeModal(); focusPerson(p.id, false);
   });
 }
@@ -1293,6 +1388,7 @@ async function init() {
   menu.querySelectorAll('[data-act]').forEach(a => a.onclick = () => { menu.classList.remove('open'); acts[a.dataset.act](); });
   let st;
   $('#search').oninput = () => { clearTimeout(st); st = setTimeout(refreshList, 150); };
+  $('#filtreSrc').onchange = refreshList;
   await guard(refreshAll);
   const list = await call('list_persons', '').catch(() => []);
   if (list.length) focusPerson(list[0].id);

@@ -9,6 +9,7 @@ import traceback
 from .arbre import Arbre
 from .historique import Historique, annulable
 from .communes import Communes
+from .sourcage import ajouter_citations_insee, chercher_acte, evenements, filtre as filtre_sources
 from .miseajour import MiseAJour
 from .version import VERSION
 from .insee import InseeBase, record_to_person
@@ -44,6 +45,10 @@ class Api:
         self._maj = MiseAJour(self._dir, lambda k, d="": self._arbre.settings().get(k, d),
                               self._arbre.set_setting)
         self._communes = Communes(self._insee)
+        try:
+            self._rattraper_citations_insee()
+        except Exception:
+            traceback.print_exc()
         self._hist = Historique(self._arbre, self._dir)
         try:
             self._hist.auto_backup()
@@ -90,6 +95,18 @@ class Api:
     def parente(self, a, b):
         from .analyses import parente
         return parente(self._arbre, int(a), int(b))
+
+    def _rattraper_citations_insee(self):
+        """Une fois : ajoute la source INSEE aux personnes liées avant la version 4.4."""
+        a = self._arbre
+        if a.settings().get("cit_insee_v1") == "1" or not self._insee.ready:
+            return
+        for (pid, key) in a._db.execute("SELECT id, insee_key FROM persons WHERE insee_key IS NOT NULL "
+                                        "AND insee_key != ''").fetchall():
+            rec = self._insee.get(key)
+            if rec:
+                ajouter_citations_insee(a, pid, rec)
+        a.set_setting("cit_insee_v1", "1")
 
     # -- mises à jour --------------------------------------------------------
     @safe
@@ -403,8 +420,28 @@ class Api:
 
     # -- personnes -------------------------------------------------------
     @safe
-    def list_persons(self, q=""):
-        return self._arbre.list(q or "")
+    def list_persons(self, q="", filtre=""):
+        rows = self._arbre.list(q or "")
+        if filtre:
+            ids = filtre_sources(self._arbre, filtre)
+            rows = [r for r in rows if r["id"] in ids]
+        return rows
+
+    @safe
+    @annulable
+    def save_temoin(self, pid, form):
+        return self._arbre.save_temoin(int(pid), form or {})
+
+    @safe
+    @annulable
+    def delete_temoin(self, tid):
+        self._arbre.delete_temoin(int(tid))
+        return True
+
+    @safe
+    def chercher_acte(self, pid, champ, conjoint=None):
+        return chercher_acte(self._arbre, self._extra, int(pid), champ,
+                             int(conjoint) if conjoint else None)
 
     @safe
     def get_person(self, pid):
@@ -412,6 +449,7 @@ class Api:
         if not d:
             raise ValueError("Personne introuvable")
         d["fiche"]["photo_url"] = self._photos.data_url(d["fiche"].get("photo"))
+        d["evenements_sources"] = evenements(self._arbre, int(pid))
         for m in d["medias"]:
             m["thumb"] = self._photos.data_url(m["fichier"])
             m["principal"] = d["fiche"].get("photo") == m["fichier"]
@@ -683,6 +721,15 @@ class Api:
         data = record_to_person(rec)
         src = {k: "INSEE" for k in data if k != "insee_key" and data[k]}
         a.decide(pid, kind, rkey, "accepte")
+        res = self._accepter(pid, kind, data, src, autre_parent_id)
+        try:
+            ajouter_citations_insee(a, res["id"], rec)
+        except Exception:
+            traceback.print_exc()
+        return res
+
+    def _accepter(self, pid, kind, data, src, autre_parent_id):
+        a = self._arbre
 
         if kind == "identite":
             p = a.raw(pid)
