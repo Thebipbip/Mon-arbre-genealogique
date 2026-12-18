@@ -1,5 +1,6 @@
 """Fonctions appelées par l'interface (pont JavaScript ↔ Python)."""
 import functools
+from datetime import datetime
 import json
 from pathlib import Path
 import os
@@ -15,6 +16,7 @@ from .communes import Communes
 from .sourcage import ajouter_citations_insee, chercher_acte, evenements, filtre as filtre_sources
 from .miseajour import MiseAJour
 from .version import VERSION
+from .textutil import norm
 from .textutil import year_of
 from .insee import InseeBase, record_to_person
 from .paths import data_dir
@@ -393,9 +395,12 @@ class Api:
     @safe
     def open_url(self, url):
         import webbrowser
-        if not str(url).startswith(("http://", "https://")):
+        if not str(url).startswith(("http://", "https://", "mailto:")):
             raise ValueError("Adresse invalide")
-        webbrowser.open(url)
+        if str(url).startswith("mailto:") and sys.platform.startswith("win"):
+            os.startfile(url)  # noqa: S606 — ouvre la messagerie par défaut
+        else:
+            webbrowser.open(url)
         return True
 
     @safe
@@ -806,6 +811,64 @@ class Api:
         path = self._sosa_html(gens_max)
         webbrowser.open(path.as_uri())
         return {"path": str(path)}
+
+    # -- recherches sur le terrain ------------------------------------------------
+    def _terrain(self):
+        if not hasattr(self, "_terrain_obj"):
+            from .terrain import Terrain
+            self._terrain_obj = Terrain(self._dir)
+        return self._terrain_obj
+
+    def _code_commune(self, code, commune, dep):
+        if code:
+            return code
+        try:
+            for c in self._communes.search(commune or "", 8):
+                if (c.get("code") or "").startswith(dep or "") and norm(c.get("nom") or "") == norm(commune or ""):
+                    return c["code"]
+        except Exception:  # noqa: BLE001
+            pass
+        return ""
+
+    @safe
+    def terrain_fiche(self, code="", commune="", dep=""):
+        return self._terrain().fiche(self._code_commune(code, commune, dep), commune, dep)
+
+    @safe
+    def terrain_courrier(self, item, lien=""):
+        from .terrain import courrier
+        code = self._code_commune(item.get("code"), item.get("commune"), item.get("dep"))
+        m = self._terrain().mairie(code) if code else None
+        nom = (self._arbre.settings().get("demandeur") or "").strip()
+        return courrier(item, nom, lien, m if m and "erreur" not in m else None)
+
+    @safe
+    def terrain_feuille(self, filtres=None, communes=None):
+        from .actes import actes_a_chercher
+        from .impression import html_to_pdf
+        from .terrain import feuille_route
+        res = actes_a_chercher(self._arbre, self._extra, filtres)
+        lieux = []
+        for d in res["departements"]:
+            for c in d["communes"]:
+                if communes and c["commune"] not in communes:
+                    continue
+                it = c["items"]
+                code = self._code_commune(next((i["code"] for i in it if i.get("code")), ""), c["commune"], d["dep"])
+                lieux.append({"commune": c["commune"], "dep": d["dep"], "items": it,
+                              "fiche": self._terrain().fiche(code, c["commune"], d["dep"]) if len(lieux) < 40 else None})
+        if not lieux:
+            raise ValueError("Aucun acte à chercher avec ces filtres")
+        out = self._dir / "impressions"
+        out.mkdir(exist_ok=True)
+        h = out / f"Feuille de route {datetime.now().strftime('%Y-%m-%d %H%M%S')}.html"
+        h.write_text(feuille_route(lieux, "Feuille de route — recherches sur le terrain"), encoding="utf-8")
+        dest = self._save_path("Feuille de route.pdf", "PDF", "pdf")
+        if dest is None:
+            return {"cancelled": True}
+        html_to_pdf(h, dest)
+        self._reveal(dest)
+        return {"path": str(dest), "lieux": len(lieux)}
 
     # -- actes à chercher ------------------------------------------------------
     @safe

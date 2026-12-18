@@ -49,7 +49,7 @@ def actes_a_chercher(arbre, extra=None, filtres=None):
             ou, conseil = _ou(e["champ"], an, commune)
             items.append({"pid": p["id"], "personne": f"{p['prenoms'] or ''} {(p['nom'] or '').upper()}".strip(),
                           "champ": e["champ"], "type": TYPES[e["champ"]], "libelle": e["libelle"],
-                          "conjoint": e.get("conjoint"), "annee": an, "date": e["date_aff"], "commune": commune,
+                          "conjoint": e.get("conjoint"), "annee": an, "date": e["date_aff"], "commune": commune, "code": e["code"] or "",
                           "dep": dep, "ou": ou, "conseil": conseil})
     tous = items
     if f.get("dep"):

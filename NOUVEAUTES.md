@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 4.15.0
+- Recherches sur le terrain, dans la page Actes à chercher :
+  - « Où chercher ? » à côté de chaque commune : mairie (adresse, téléphone, courriel, horaires d'ouverture), archives communales et archives départementales (adresse, horaires, site), d'après l'annuaire officiel de service-public.gouv.fr et l'annuaire des services d'archives du ministère de la Culture, avec des conseils sur l'endroit où se trouvent les registres.
+  - « Feuille de route terrain » : un PDF à emporter, avec les actes regroupés par lieu, les coordonnées et horaires de chaque mairie et service d'archives, des cases à cocher et de la place pour les notes.
+  - « Courrier » sur les actes récents : une demande d'acte à la mairie pré-remplie, à copier ou à ouvrir dans la messagerie, avec le courriel de la mairie et le rappel des règles de délivrance.
+- Les coordonnées sont gardées 30 jours pour fonctionner aussi hors connexion ; à vérifier par téléphone avant un déplacement.
+
 ## 4.14.0
 - Page d'accueil au démarrage (et via le logo ou le bouton « Accueil ») : nombre de personnes, part de fiches sourcées, actes à chercher, personnes épinglées, dernières fiches ajoutées, anniversaires de la semaine, avancement de l'ascendance Sosa par génération, date de la dernière sauvegarde.
 - Navigation : boutons « Précédente » et « Suivante » entre les fiches consultées, Alt + ← / → (et boutons latéraux de la souris). Raccourcis : Ctrl + F pour rechercher, Ctrl + N pour une nouvelle personne, Alt + Début pour l'accueil (liste dans Outils › Raccourcis clavier).
