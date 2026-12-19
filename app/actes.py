@@ -21,7 +21,7 @@ def _ou(champ, an, commune):
     auj = date.today().year
     c = commune or "la commune"
     if not an:
-        return "inconnu", "Date à trouver d'abord : relevés (Geneanet, cercles généalogiques) ou tables décennales."
+        return "inconnu", "Date à trouver d'abord : relevés des cercles généalogiques ou tables décennales."
     if an < 1793:
         return "ad_paroissial", "Registres paroissiaux (baptêmes, mariages, sépultures)."
     if champ in ("bapteme", "inhumation"):

@@ -139,23 +139,7 @@ def chercher_acte(arbre, extra, pid, champ, conjoint=None):
                 archives.append(a)
         if not archives:
             archives = extra.archives(dep)[:3]
-    fs = {"q.givenName": titre(prenom), "q.surname": nom}
-    if an:
-        cle = {"naissance": "birthLikeDate", "bapteme": "birthLikeDate", "mariage": "marriageLikeDate",
-               "deces": "deathLikeDate", "inhumation": "deathLikeDate"}[champ]
-        fs.update({f"q.{cle}.from": an - 1, f"q.{cle}.to": an + 1})
-    if commune:
-        cle_lieu = {"naissance": "birthLikePlace", "bapteme": "birthLikePlace", "mariage": "marriageLikePlace",
-                    "deces": "deathLikePlace", "inhumation": "deathLikePlace"}[champ]
-        fs[f"q.{cle_lieu}"] = commune
-    liens = [{"titre": "FamilySearch (recherche pré-remplie)",
-              "url": "https://www.familysearch.org/search/record/results?" + urllib.parse.urlencode(fs)},
-             {"titre": "Geneanet (recherche pré-remplie)",
-              "url": "https://www.geneanet.org/fonds/individus/?" + urllib.parse.urlencode(
-                  {"go": 1, "nom": nom, "prenom": titre(prenom), "place__0__": commune})}]
-    if champ == "mariage":
-        liens.append({"titre": "Relevés collaboratifs Geneanet (mariages 1792-1946)",
-                      "url": "https://www.geneanet.org/releves-collaboratifs/"})
+    liens = []
     if champ in ("deces", "inhumation") and an and an >= 1970:
         liens.append({"titre": "matchID (décès depuis 1970)",
                       "url": "https://deces.matchid.io/search?q=" + urllib.parse.quote(qui)})

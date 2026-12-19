@@ -402,7 +402,7 @@ function renderFamily() {
       nom, prénom, une date ou une commune. L'appli te proposera ensuite les correspondances
       trouvées dans les décès INSEE, puis des parents, frères et sœurs et enfants possibles.</p>
       <button class="primary" onclick="openPersonModal()">+ Ajouter une première personne</button>
-      <p>ou reprends un arbre existant (Geneanet, Heredis, Ancestry…) :</p>
+      <p>ou reprends un arbre existant venu d'un autre logiciel ou site (fichier GEDCOM) :</p>
       <button onclick="openImport()">Importer un fichier GEDCOM ou GEDZIP</button></div>`;
     return;
   }
@@ -885,7 +885,7 @@ async function openChercherActe(p, champ, conj, d) {
       ${r.conseils.map(c => `<div class="note">${esc(c)}</div>`).join('')}
       ${r.archives.length ? `<h4>Archives ${r.dep ? 'du département ' + esc(r.dep) : ''}</h4>${r.archives.map(a => `<div class="rel"><span class="who" style="cursor:default">${esc(a.intitule)} <span class="count">${esc([a.type, a.periode].filter(Boolean).join(' · '))}</span></span><button class="small" data-url="${esc(a.url)}">Ouvrir</button></div>`).join('')}`
         : `<div class="note">${r.dep ? 'Installe les données complémentaires (page Sources) pour avoir le lien vers les archives du département.' : 'Choisis le lieu dans la liste des communes pour connaître le département.'}</div>`}
-      <h4>Recherches pré-remplies</h4>
+      ${r.liens.length ? '<h4>Recherches pré-remplies</h4>' : ''}
       ${r.liens.map(l => `<div class="rel"><span class="who" style="cursor:default">${esc(l.titre)}</span><button class="small" data-url="${esc(l.url)}">Ouvrir</button></div>`).join('')}
       <div class="actions"><button class="primary" id="addsrc">J'ai trouvé l'acte : ajouter la source</button><button id="addtache">Ajouter à ma liste « à faire »</button><button onclick="closeModal()">Fermer</button></div>`);
     $('#addtache', m).onclick = () => { closeModal(); openTacheModal({ person_id: p.id, personne: { id: p.id, nom: p.nom, prenoms: p.prenoms }, champ, titre: 'Trouver : ' + r.texte }, () => focusPerson(p.id, false)); };
@@ -1372,7 +1372,7 @@ function openPrint() {
       <option value="7.0">GEDCOM 7 (.ged) : format le plus récent</option>
       <option value="gdz">GEDZIP (.gdz) : GEDCOM 7 et photos dans un seul fichier</option></select></div></div>
     <div class="actions"><button id="ged">Exporter l'arbre</button></div>
-    <p class="count">Le format standard de la généalogie : il s'importe dans Geneanet, Heredis, Ancestry, MyHeritage, Gramps… Personnes, dates, lieux, liens, notes, source INSEE et photos sont inclus. En .ged, les photos sont copiées dans un dossier « photos » à côté du fichier : garde-les ensemble.</p>
+    <p class="count">Le format standard de la généalogie : il s'importe dans la plupart des logiciels et sites de généalogie. Personnes, dates, lieux, liens, notes, source INSEE et photos sont inclus. En .ged, les photos sont copiées dans un dossier « photos » à côté du fichier : garde-les ensemble.</p>
     <div class="actions"><button id="cancel">Fermer</button></div>`);
   const hint = () => {
     const g = +$('#pGens', m).value;
@@ -1400,7 +1400,7 @@ function openPrint() {
 function openImport() {
   const n = S.status ? S.status.personnes : 0;
   const m = modal(`<h3>Importer un fichier GEDCOM</h3>
-    <p class="count">Export de Geneanet, Heredis, Ancestry, MyHeritage, Gramps… : GEDCOM 5.5.1 ou 7 (.ged), ou
+    <p class="count">Fichier exporté d'un autre logiciel ou site de généalogie : GEDCOM 5.5.1 ou 7 (.ged), ou
     GEDZIP (.gdz) avec ses photos. Personnes, dates, lieux, liens familiaux, notes, professions et photos sont
     repris. Pour un .ged, laisse le dossier des photos à côté du fichier.</p>
     ${n ? `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="radio" name="imode" value="ajouter" checked style="width:auto"> Ajouter à mon arbre actuel (${n} personnes)</label>

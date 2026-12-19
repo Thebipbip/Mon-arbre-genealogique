@@ -1,4 +1,4 @@
-"""Export de l'arbre au format GEDCOM 5.5.1 (UTF-8), lu par Geneanet, Heredis, Ancestry, Gramps…"""
+"""Export de l'arbre au format GEDCOM 5.5.1 (UTF-8), lu par la plupart des logiciels et sites de généalogie"""
 import json
 from datetime import datetime
 from pathlib import Path

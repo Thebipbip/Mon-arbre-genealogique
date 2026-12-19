@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 4.15.1
+- Les liens et mentions vers les sites et logiciels de généalogie concurrents ont été retirés : seules restent les sources publiques (archives, INSEE, Mémoire des hommes, presse ancienne…) et les associations.
+- Import et export GEDCOM inchangés : le format reste compatible avec les autres logiciels.
+
 ## 4.15.0
 - Recherches sur le terrain, dans la page Actes à chercher :
   - « Où chercher ? » à côté de chaque commune : mairie (adresse, téléphone, courriel, horaires d'ouverture), archives communales et archives départementales (adresse, horaires, site), d'après l'annuaire officiel de service-public.gouv.fr et l'annuaire des services d'archives du ministère de la Culture, avec des conseils sur l'endroit où se trouvent les registres.
@@ -61,12 +65,12 @@
 - Frise chronologique d'une vie (bouton sur la fiche ou Outils) : naissance, baptême, mariages, naissances des enfants et des frères et sœurs, décès des proches, professions et domiciles, avec l'âge à chaque étape ; grands événements de l'histoire de France en arrière-plan (guerres, épidémies, changements de régime) ; tableau chronologique détaillé ; impression.
 
 ## 4.4.0
-- Sources : sur chaque fiche, l'état de chaque information (naissance, baptême, mariage, décès, inhumation) — sourcée ✓ ou non ✗ — avec un bouton « Chercher l'acte » : texte de recherche à copier, conseils (registres paroissiaux avant 1793, actes de moins de 75 ans en mairie, tables décennales), lien vers les archives du département, recherches FamilySearch et Geneanet pré-remplies (lieu et année).
+- Sources : sur chaque fiche, l'état de chaque information (naissance, baptême, mariage, décès, inhumation) — sourcée ✓ ou non ✗ — avec un bouton « Chercher l'acte » : texte de recherche à copier, conseils (registres paroissiaux avant 1793, actes de moins de 75 ans en mairie, tables décennales), lien vers les archives du département.
 - Liste des personnes : filtre « fiches sans source », « naissance non sourcée », etc.
 - Source INSEE ajoutée automatiquement quand une proposition est acceptée (date, commune et numéro d'acte de décès) ; ajoutée aussi aux personnes déjà liées.
 - Témoins, parrains, marraines, déclarants : par acte, reliés ou non à une fiche de l'arbre ; la fiche de la personne reliée indique « Parrain de… ». Repris dans les exports et imports GEDCOM.
 - Recensements (Socface) : années de recensement où chercher la personne.
-- Cimetières : tombes relevées (Geneanet), Find a Grave pré-rempli, sépultures de guerre.
+- Cimetières : sépultures de guerre.
 
 ## 4.3.2
 - Le numéro de version est affiché en bas de la fenêtre.

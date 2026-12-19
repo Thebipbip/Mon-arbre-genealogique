@@ -564,27 +564,14 @@ CATALOGUE_SOURCES = [
      "Base nominative de plus de 20 millions de noms, registres paroissiaux et d'état civil",
      "XVIe s. → 1912", "Web gratuit", "https://search.arch.be/fr/rechercher-des-personnes",
      "Familles du Nord et du Pas-de-Calais venues de Belgique"),
-    ("releves_geneanet", "Relevés collaboratifs Geneanet (mariages 1792-1946)", "lien",
-     "Relevés gratuits des tables de mariage par commune, avec les parents", "1792-1946",
-     "Web gratuit", "https://www.geneanet.org/releves-collaboratifs/",
-     "Un mariage donne les parents des deux époux"),
-    ("fs_texte", "FamilySearch : recherche en texte intégral", "lien",
-     "Documents non indexés lus par IA (actes, notaires…)", "—", "Compte gratuit",
-     "https://www.familysearch.org/fr/search/full-text/", "Actes jamais indexés"),
     ("geneabank", "Geneabank", "lien", "Relevés des associations généalogiques participantes",
      "—", "Réservé aux adhérents d'une association", "https://www.geneabank.org/",
      "Relevés associatifs"),
     ("arolsen", "Arolsen Archives", "lien", "Victimes et survivants des persécutions nazies, déportés, travailleurs forcés",
      "1933-1950", "Web gratuit", "https://arolsen-archives.org/en/search-explore/search-online-archive",
      "Déportés, STO, déplacés"),
-    ("familysearch", "FamilySearch", "lien", "Milliards d'actes indexés, dont la France", "—",
-     "Compte gratuit", "https://www.familysearch.org/", "Recherche pré-remplie"),
-    ("geneanet", "Geneanet", "lien", "Arbres et relevés collaboratifs", "—", "Gratuit / Premium",
-     "https://www.geneanet.org/", "Recherche pré-remplie"),
     ("matchid", "matchID", "lien", "Recherche floue dans les décès INSEE", "1970 →", "Gratuit",
      "https://deces.matchid.io/", "Recoupement"),
-    ("filae", "Filae", "lien", "Actes indexés (≈ 150 millions d'images)", "—", "Payant",
-     "https://www.filae.com/", "Recherche manuelle"),
     ("retronews", "RetroNews", "lien", "Presse ancienne", "XVIIIe-XXe s.", "Payant",
      "https://www.retronews.fr/", "Recherche manuelle"),
 ]
@@ -684,33 +671,7 @@ def links_for(p):
         "http://anom.archivesnationales.culture.gouv.fr/caomec2/",
         "Si la famille a vécu en Algérie ou dans les colonies", False,
         "État civil des colonies et d'Algérie")
-    fs = {"q.givenName": prenom, "q.surname": nom}
-    if by:
-        fs.update({"q.birthLikeDate.from": by - 2, "q.birthLikeDate.to": by + 2})
-    add("FamilySearch",
-        "https://www.familysearch.org/search/record/results?" + urllib.parse.urlencode(fs),
-        "Recherche pré-remplie (compte gratuit)", True, "Actes indexés du monde entier, dont la France")
-    add("Geneanet",
-        "https://www.geneanet.org/fonds/individus/?" + urllib.parse.urlencode(
-            {"go": 1, "nom": nom, "prenom": prenom}),
-        "Recherche pré-remplie", True, "Arbres et relevés de bénévoles")
-    add("Relevés collaboratifs Geneanet (mariages)", "https://www.geneanet.org/releves-collaboratifs/",
-        "Marié entre 1792 et 1946" if by and 1772 <= by <= 1930 else "Mariages 1792-1946",
-        bool(by and 1772 <= by <= 1930), "Tables de mariage relevées par des bénévoles, avec les parents")
     # cimetières
-    inhum = (p.get("inhum_lieu") or p.get("deces_lieu") or "").split(" (")[0]
-    fg = {"firstname": prenom, "lastname": nom}
-    if by:
-        fg["birthyear"] = by
-    if dy:
-        fg["deathyear"] = dy
-    add("Cimetières : tombes relevées (Geneanet, Sauvons nos tombes)", "https://www.geneanet.org/cimetieres/",
-        (f"Inhumé(e) à {inhum} ?" if inhum else "Tombes photographiées et indexées") ,
-        bool(dy or p.get("inhum_lieu")),
-        "Photo de la tombe, noms et dates gravés, souvent toute la famille dans le même caveau")
-    add("Find a Grave (tombes, recherche pré-remplie)",
-        "https://www.findagrave.com/memorial/search?" + urllib.parse.urlencode(fg),
-        "Base mondiale de tombes", bool(dy), "Photos de tombes, liens familiaux entre sépultures")
     add("Sépultures de guerre (Mémoire des hommes)",
         "https://www.memoiredeshommes.sga.defense.gouv.fr/",
         "Militaire mort pour la France et inhumé en nécropole nationale",
@@ -718,14 +679,11 @@ def links_for(p):
     add("Archives de l'État en Belgique", "https://search.arch.be/fr/rechercher-des-personnes",
         "Si la famille vient de Belgique (fréquent dans le Nord et le Pas-de-Calais)", False,
         "Plus de 20 millions de noms indexés")
-    add("FamilySearch : texte intégral", "https://www.familysearch.org/fr/search/full-text/",
-        "Documents non indexés lus par IA", bool(by and by < 1925), "Actes, registres notariés…")
     add("Geneabank", "https://www.geneabank.org/", "Réservé aux adhérents d'une association", False,
         "Relevés des associations généalogiques")
     add("Arolsen Archives", "https://arolsen-archives.org/en/search-explore/search-online-archive",
         "Déporté, travailleur forcé ou déplacé pendant la guerre",
         False, "Persécutions nazies, STO, personnes déplacées")
-    add("Filae", "https://www.filae.com/", "Payant", False, "Actes indexés (abonnement)")
     add("RetroNews (presse ancienne)", "https://www.retronews.fr/", "Payant", False,
         "Presse ancienne en plein texte")
     add("matchID (décès depuis 1970)", f"https://deces.matchid.io/search?q={q(full)}",

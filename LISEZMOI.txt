@@ -28,9 +28,8 @@ PAGE ET ONGLET SOURCES (V2.1)
 - Recherches en ligne, à la demande : Open Archives (actes belges et néerlandais),
   Gallica (presse, annuaires), Wikidata. Le nom, le prénom et l'année leur sont envoyés ;
   désactivable dans les réglages.
-- Autres sources (sans API) : lien pré-rempli quand c'est possible (FamilySearch, Geneanet,
-  matchID), sinon lien + bouton « Copier le nom » : recensements Socface, Grand Mémorial,
-  Mémoire des hommes, MémorialGenWeb, Léonore, ANOM, Filae, RetroNews.
+- Autres sources (sans API) : lien pré-rempli quand c'est possible (matchID), sinon lien + bouton « Copier le nom » : recensements Socface, Grand Mémorial,
+  Mémoire des hommes, MémorialGenWeb, Léonore, ANOM, RetroNews.
   Les plus pertinentes pour la personne sont marquées d'une étoile.
 
 IMPRIMER ET EXPORTER (V2.2)
@@ -42,12 +41,12 @@ Bouton « Imprimer / Exporter » en haut, pour la personne sélectionnée :
 - « Exporter en PDF » : PDF créé directement (via Microsoft Edge sous Windows ; sur Mac, Chrome
   ou Edge doit être installé, sinon utilise « Aperçu et impression » > Enregistrer en PDF).
 - « Exporter en GEDCOM (.ged) » : tout l'arbre au format standard de la généalogie (GEDCOM 5.5.1,
-  UTF-8), à importer dans Geneanet, Heredis, Ancestry, MyHeritage, Gramps… Les lieux suivent
+  UTF-8), à importer dans la plupart des logiciels et sites de généalogie. Les lieux suivent
   le format « Commune, Code INSEE, Département, Pays » et la source INSEE est citée.
 
 IMPORTER UN GEDCOM (V2.3)
-Bouton « Importer un GEDCOM » à gauche : reprend un arbre exporté de Geneanet, Heredis, Ancestry,
-MyHeritage, Gramps… (UTF-8 ou ANSI). Au choix : ajouter à l'arbre actuel, ou le remplacer
+Bouton « Importer un GEDCOM » à gauche : reprend un arbre exporté d'un autre logiciel ou site de
+généalogie (UTF-8 ou ANSI). Au choix : ajouter à l'arbre actuel, ou le remplacer
 (une copie de l'arbre est d'abord faite dans le dossier « sauvegardes » des données).
 - Repris : noms (dont nom d'usage, surnom, autres prénoms), sexe, naissance, baptême, décès,
   inhumation, lieux, liens parents-enfants, mariages et divorces, professions et domiciles datés,
