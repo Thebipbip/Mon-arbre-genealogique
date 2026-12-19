@@ -125,3 +125,46 @@ def frise(arbre, pid):
     return {"personne": {"id": pid, "nom": _nom(p), "sexe": p.get("sexe") or "", "debut": debut, "fin": fin,
                          "vivant": bool(vivant_possible), "accord": e_},
             "evenements": evs, "periodes": periodes, "histoire": hist}
+
+
+def frise_arbre(arbre, sosa=None):
+    """Frise de tout l'arbre : une ligne de vie par personne datée, avec les mariages,
+    la génération Sosa quand elle est connue et les repères historiques couvrant la période."""
+    sosa = sosa or {}
+    an_actuel = date.today().year
+    mariages = {}
+    for u in arbre._q("SELECT p1, p2, mariage_date FROM unions WHERE mariage_date IS NOT NULL AND mariage_date <> ''"):
+        y = year_of(u["mariage_date"])
+        if y:
+            for q in (u["p1"], u["p2"]):
+                if q:
+                    mariages.setdefault(q, []).append(y)
+    lignes, sans = [], 0
+    for p in arbre._q("SELECT * FROM persons"):
+        yn = year_of(p["naiss_date"] or p.get("bapt_date") or "")
+        yd = year_of(p["deces_date"] or p.get("inhum_date") or "")
+        if not yn and not yd:
+            sans += 1
+            continue
+        debut_estime = fin_estimee = False
+        vivant = False
+        if not yn:
+            yn, debut_estime = yd - 60, True
+        if not yd:
+            if an_actuel - yn < 105:
+                yd, vivant = an_actuel, True
+            else:
+                yd, fin_estimee = yn + 60, True
+        nums = sosa.get(p["id"]) or []
+        lignes.append({"id": p["id"], "nom": p.get("nom") or "", "prenoms": p.get("prenoms") or "",
+                       "sexe": p.get("sexe") or "", "debut": yn, "fin": max(yd, yn + 1),
+                       "debut_estime": debut_estime, "fin_estimee": fin_estimee, "vivant": vivant,
+                       "mariages": sorted(set(mariages.get(p["id"], []))),
+                       "sosa": nums[0] if nums else None,
+                       "generation": (nums[0].bit_length() if nums else None)})
+    if not lignes:
+        raise ValueError("Aucune personne n'a de date : ajoute au moins une naissance ou un décès")
+    debut = min(x["debut"] for x in lignes)
+    fin = max(x["fin"] for x in lignes)
+    hist = [{"debut": a, "fin": b, "titre": t, "detail": d} for a, b, t, d in HISTOIRE if b >= debut and a <= fin]
+    return {"lignes": lignes, "sans_date": sans, "debut": debut, "fin": fin, "histoire": hist}

@@ -126,3 +126,93 @@
         <td>${r.pid ? `<a class="pl" data-pid="${r.pid}">${e(r.t)}</a>` : e(r.t)}</td><td>${e(r.det)}</td></tr>`).join('');
   }
 })();
+
+/* Frise de tout l'arbre : une ligne de vie par personne. Appel : openFriseArbre(). */
+(function () {
+  const e = (s) => esc(s == null ? '' : String(s));
+  const COL = { M: '#2f5d50', F: '#b07a2a', '': '#8a8478' };
+  let D = null;
+  window.closeFriseArbre = () => { const o = document.getElementById('friseOv'); if (o) o.remove(); document.removeEventListener('keydown', escK, true); };
+  function escK(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); closeFriseArbre(); } }
+
+  window.openFriseArbre = async function () {
+    try { D = await call('frise_arbre'); } catch (err) { return toast(err.message || String(err), true); }
+    if (window.closeFrise) closeFrise();
+    const aSosa = D.lignes.some(l => l.sosa);
+    const ov = document.createElement('div'); ov.id = 'friseOv';
+    ov.innerHTML = `<div class="fh" style="flex-wrap:wrap"><h2>Frise de tout l'arbre</h2>
+      <select id="faQui" style="width:auto"><option value="tous">Toutes les personnes</option>${aSosa ? '<option value="sosa">Ascendants (Sosa) seulement</option>' : ''}</select>
+      <select id="faTri" style="width:auto"><option value="naiss">Trier par année de naissance</option><option value="nom">Trier par nom</option>${aSosa ? '<option value="gen">Trier par génération</option>' : ''}</select>
+      <input id="faCh" placeholder="Filtrer par nom" style="width:170px">
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="faH" checked style="width:auto"> Histoire de France</label>
+      <span class="sp"></span><button id="faP">Imprimer</button><button id="faX">Fermer</button></div>
+      <div class="fb"><div class="leg"><span><i style="background:${COL.M}"></i>Homme</span><span><i style="background:${COL.F}"></i>Femme</span>
+      <span><i style="background:${COL.M};opacity:.35"></i>Date estimée (naissance ou décès inconnu)</span><span><i style="background:#d9b45c;border-radius:50%"></i>Mariage</span>
+      <span><i style="background:#c9a3a3"></i>Guerres et grands événements</span></div>
+      <p class="count" id="faN" style="margin:0 0 8px"></p><div id="faS"></div></div>`;
+    document.body.appendChild(ov);
+    document.addEventListener('keydown', escK, true);
+    $('#faX', ov).onclick = closeFriseArbre;
+    $('#faP', ov).onclick = () => window.print();
+    const draw = () => {
+      let L = D.lignes.slice();
+      if ($('#faQui', ov).value === 'sosa') L = L.filter(l => l.sosa);
+      const q = norm($('#faCh', ov).value || '');
+      if (q) L = L.filter(l => norm(l.nom + ' ' + l.prenoms).includes(q));
+      const tri = $('#faTri', ov).value;
+      if (tri === 'nom') L.sort((a, b) => (a.nom + a.prenoms).localeCompare(b.nom + b.prenoms, 'fr') || a.debut - b.debut);
+      else if (tri === 'gen') L.sort((a, b) => (a.generation || 99) - (b.generation || 99) || (a.sosa || 0) - (b.sosa || 0));
+      else L.sort((a, b) => a.debut - b.debut || a.nom.localeCompare(b.nom, 'fr'));
+      $('#faN', ov).textContent = `${L.length} personne(s) affichée(s)` + (D.sans_date ? ` · ${D.sans_date} sans aucune date, non affichée(s)` : '');
+      $('#faS', ov).innerHTML = L.length ? svg(L, tri === 'gen', $('#faH', ov).checked, Math.max(900, $('#faS', ov).clientWidth || 1200)) : '<p class="count">Aucune personne ne correspond.</p>';
+      ov.querySelectorAll('[data-pid]').forEach(el => el.onclick = () => { closeFriseArbre(); focusPerson(+el.dataset.pid); });
+    };
+    $('#faQui', ov).onchange = draw; $('#faTri', ov).onchange = draw; $('#faH', ov).onchange = draw;
+    let t = null; $('#faCh', ov).oninput = () => { clearTimeout(t); t = setTimeout(draw, 200); };
+    window.addEventListener('resize', draw, { once: true });
+    draw();
+  };
+
+  function norm(s) { return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+
+  function svg(L, parGen, showH, W) {
+    const a0 = Math.min(...L.map(l => l.debut)) - 3, a1 = Math.max(...L.map(l => l.fin)) + 3;
+    const LBL = 230, R = 20, x = (y) => LBL + (y - a0) / (a1 - a0) * (W - LBL - R);
+    const hist = showH ? D.histoire.filter(h => h.fin >= a0 && h.debut <= a1) : [];
+    // repères historiques en haut, sur plusieurs lignes si besoin
+    const ends = []; const hl = hist.map(h => { const x0 = x(h.debut), w = h.titre.length * 6.2 + 10; let l = ends.findIndex(v => v < x0 - 4); if (l < 0) { l = ends.length; ends.push(0); } ends[l] = x0 + w; return { ...h, l, x0 }; });
+    const top = 18 + (showH ? ends.length * 16 : 0);
+    const RH = 19;
+    // lignes, avec titres de génération si tri par génération
+    const rows = []; let gPrev;
+    L.forEach(l => { if (parGen && l.generation !== gPrev) { rows.push({ titre: l.generation ? `Génération ${l.generation}` : 'Hors ascendance' }); gPrev = l.generation; } rows.push(l); });
+    const H = top + rows.length * RH + 34;
+    let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="background:#fffdf8;border:1px solid var(--line);border-radius:10px">`;
+    hist.filter(h => h.fin > h.debut).forEach(h => {
+      const g = /guerre|révolution/i.test(h.titre);
+      s += `<rect x="${x(Math.max(h.debut, a0))}" y="${top - 4}" width="${Math.max(2, x(Math.min(h.fin + 1, a1)) - x(Math.max(h.debut, a0)))}" height="${H - top - 26}" fill="${g ? '#c9a3a3' : '#e9e4d8'}" opacity="${g ? .25 : .35}"><title>${e(h.titre)} (${h.debut}-${h.fin})</title></rect>`;
+    });
+    hl.forEach(h => { s += `<text x="${h.x0}" y="${14 + h.l * 16}" font-size="11" fill="#6f695e">${e(h.titre)}<title>${h.debut}${h.fin > h.debut ? '-' + h.fin : ''}${h.detail ? ' · ' + e(h.detail) : ''}</title></text>`; });
+    const span = a1 - a0, step = span > 300 ? 50 : span > 120 ? 20 : 10;
+    for (let y = Math.ceil(a0 / step) * step; y <= a1; y += step)
+      s += `<line x1="${x(y)}" x2="${x(y)}" y1="${top - 4}" y2="${H - 26}" stroke="#e2ddd1" stroke-dasharray="2 4"/><text x="${x(y)}" y="${H - 9}" font-size="11.5" text-anchor="middle" fill="#8a8478">${y}</text>`;
+    rows.forEach((r, i) => {
+      const y = top + i * RH;
+      if (r.titre) { s += `<text x="8" y="${y + 13}" font-size="12" font-weight="700" fill="#7a5a2f">${e(r.titre)}</text><line x1="8" x2="${W - R}" y1="${y + 17}" y2="${y + 17}" stroke="#e2ddd1"/>`; return; }
+      const c = COL[r.sexe] || COL[''];
+      const nom = `${r.nom.toUpperCase()} ${r.prenoms}`.trim();
+      const ans = `${r.debut_estime ? '?' : r.debut}–${r.vivant ? '' : r.fin_estimee ? '?' : r.fin}`;
+      const x1 = x(r.debut), x2 = Math.max(x1 + 4, x(r.fin));
+      s += `<g data-pid="${r.id}" style="cursor:pointer"><title>${e(nom)} (${e(ans)})${r.sosa ? ' · Sosa ' + r.sosa : ''}${r.mariages.length ? ' · mariage ' + r.mariages.join(', ') : ''}</title>
+        <rect x="0" y="${y}" width="${W}" height="${RH}" fill="transparent"/>
+        <text x="8" y="${y + 13}" font-size="12" fill="#2c2a26">${e(nom.length > 30 ? nom.slice(0, 29) + '…' : nom)} <tspan fill="#8a8478" font-size="11">${e(ans)}</tspan></text>`;
+      const bx1 = r.debut_estime ? x(r.debut + 15) : x1, bx2 = r.fin_estimee ? x(r.fin - 15) : x2;
+      if (r.debut_estime) s += `<rect x="${x1}" y="${y + 5}" width="${Math.max(0, bx1 - x1)}" height="9" rx="4" fill="${c}" opacity=".3"/>`;
+      if (r.fin_estimee) s += `<rect x="${bx2}" y="${y + 5}" width="${Math.max(0, x2 - bx2)}" height="9" rx="4" fill="${c}" opacity=".3"/>`;
+      s += `<rect x="${bx1}" y="${y + 5}" width="${Math.max(3, bx2 - bx1)}" height="9" rx="4" fill="${c}" opacity="${r.vivant ? .6 : .9}"/>`;
+      r.mariages.forEach(m => { if (m >= r.debut && m <= r.fin) s += `<circle cx="${x(m)}" cy="${y + 9.5}" r="3.6" fill="#d9b45c" stroke="#fff" stroke-width="1"/>`; });
+      s += `</g>`;
+    });
+    return s + '</svg>';
+  }
+})();

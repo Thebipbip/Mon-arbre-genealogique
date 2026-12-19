@@ -222,7 +222,7 @@
   <div class="menu"><button id="btnOutils">Outils ▾</button>
     <div class="menu-list" id="menuOutils">
       <a data-act="recherche">Recherche avancée</a><a data-act="stats">Statistiques</a><a data-act="branches">Statistiques par branche</a><a data-act="coherence">Contrôle de cohérence</a>
-      <a data-act="parente">Calcul de parenté</a><a data-act="frise">Frise chronologique</a><a data-act="sosa">Ascendance Sosa…</a><a data-act="affiche">Affiche grand format…</a><hr>
+      <a data-act="parente">Calcul de parenté</a><a data-act="frise_arbre">Frise de tout l'arbre</a><a data-act="frise">Frise d'une personne</a><a data-act="sosa">Ascendance Sosa…</a><a data-act="affiche">Affiche grand format…</a><hr>
       <a data-act="taches">Liste « à faire »</a><a data-act="anniv">Anniversaires</a><a data-act="fusion">Fusionner avec une autre fiche…</a><hr>
       <a data-act="saisie">Saisie rapide d'un acte (IA)…</a><a data-act="site">Créer le site web de l'arbre…</a><hr>
       <a data-act="raccourcis">Raccourcis clavier</a><a data-act="backups">Sauvegardes</a><a data-act="maj">Rechercher une mise à jour</a><a data-act="folder">Dossier des données</a>
@@ -1548,7 +1548,7 @@ async function init() {
   const menu = $('#btnOutils').parentElement;
   $('#btnOutils').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); };
   document.addEventListener('click', () => menu.classList.remove('open'));
-  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), taches: () => openListeAFaire(), anniv: () => openAnniversaires(), recherche: () => openRecherche(), branches: need((id) => openBranches(id)), fusion: need((id) => choisirPourFusion(id)),
+  const acts = { stats: () => openStatistiques(), coherence: () => openCoherence(), parente: need((id) => openParente(id)), frise: need((id) => openFrise(id)), frise_arbre: () => openFriseArbre(), taches: () => openListeAFaire(), anniv: () => openAnniversaires(), recherche: () => openRecherche(), branches: need((id) => openBranches(id)), fusion: need((id) => choisirPourFusion(id)),
     sosa: () => openSosa(), affiche: () => openAffiche(S.current || null), raccourcis: () => openRaccourcis(),
     saisie: () => openSaisieActe(S.current || null), site: () => openSiteWeb(),
     backups: () => openSauvegardes(), maj: () => verifierMiseAJour(true), folder: () => guard(() => call('open_data_folder')) };

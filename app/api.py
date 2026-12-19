@@ -977,6 +977,12 @@ class Api:
         return frise(self._arbre, int(pid))
 
     @safe
+    def frise_arbre(self):
+        from .frise import frise_arbre
+        from .sosa import numeros
+        return frise_arbre(self._arbre, numeros(self._arbre, self._sosa_racine()))
+
+    @safe
     def chercher_acte(self, pid, champ, conjoint=None):
         return chercher_acte(self._arbre, self._extra, int(pid), champ,
                              int(conjoint) if conjoint else None)

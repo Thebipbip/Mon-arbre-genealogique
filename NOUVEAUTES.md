@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 4.16.0
+
+- **Frise de tout l'arbre** (menu Outils) : une ligne de vie par personne, avec les mariages, les guerres et grands événements de l'histoire de France.
+- Filtres : toutes les personnes ou seulement les ascendants (Sosa), tri par naissance, par nom ou par génération, recherche par nom.
+- Les dates inconnues sont estimées et affichées en pâle ; un clic sur une ligne ouvre la fiche. Impression possible.
+- La frise d'une seule personne reste disponible (bouton sur la fiche et menu Outils).
+
 ## 4.15.1
 - Les liens et mentions vers les sites et logiciels de généalogie concurrents ont été retirés : seules restent les sources publiques (archives, INSEE, Mémoire des hommes, presse ancienne…) et les associations.
 - Import et export GEDCOM inchangés : le format reste compatible avec les autres logiciels.
